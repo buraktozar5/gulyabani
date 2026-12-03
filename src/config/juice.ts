@@ -5,15 +5,16 @@ export const JUICE = {
   /**
    * Local hit-stop: only the struck enemies freeze (with a jitter) and the weapon swing pauses
    * for a moment. Player movement and the camera NEVER stop, so it reads as impact, not lag.
-   * globalMs > 0 would freeze the whole world (felt like stutter on phones — keep 0).
+   * All 0 by request: any freeze (global or local) felt like stutter on phones.
+   * Impact now comes from flash, knockback, squash, sparks and shake only.
    */
   hitStop: {
-    enemyNormalMs: 80,
-    enemyCritMs: 120,
-    swingNormalMs: 30,
-    swingCritMs: 50,
-    devourSwingMs: 70,
-    bossMs: 60,
+    enemyNormalMs: 0,
+    enemyCritMs: 0,
+    swingNormalMs: 0,
+    swingCritMs: 0,
+    devourSwingMs: 0,
+    bossMs: 0,
     globalMs: 0,
   },
   shake: {
