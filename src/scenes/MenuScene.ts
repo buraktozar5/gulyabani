@@ -4,6 +4,12 @@ import { t, upper } from '../core/i18n';
 import { makeButton } from '../core/ui';
 import { readSafeArea } from '../core/safeArea';
 import { Sfx } from '../core/sfx';
+import { Save } from '../core/save';
+import { Meta } from '../core/meta';
+import { currencyBar } from '../core/ui';
+
+/** popups shown automatically at most once per app session */
+const autoShown = { offline: false, daily: false };
 
 export class MenuScene extends Phaser.Scene {
   constructor() { super('Menu'); }
@@ -79,6 +85,35 @@ export class MenuScene extends Phaser.Scene {
     // vignette
     this.add.image(w / 2, h / 2, 'vignette').setDisplaySize(w * 1.1, h * 1.1).setAlpha(0.9);
 
+    // currencies
+    const bar = currencyBar(this, safe.left + 50, safe.top + 70);
+    bar.refresh(Save.data.gold, Save.data.gems);
+
+    // daily chest button with a notification dot
+    const pend = Meta.pending();
+    const chest = makeButton(this, safe.left + 80, by - 10, '', { texture: 'btn-round', onClick: () => this.overlay('Daily', {}) });
+    chest.add(this.add.image(0, -4, 'chest').setScale(0.62));
+    chest.add(this.add.text(0, 62, t('daily').split(' ')[0], { fontFamily: FONT_UI, fontSize: '18px', color: COLORS.textGold, stroke: '#000', strokeThickness: 4 }).setOrigin(0.5));
+    if (pend.daily) {
+      const d = this.add.image(36, -36, 'dot');
+      chest.add(d);
+      this.tweens.add({ targets: chest, angle: { from: -6, to: 6 }, duration: 120, yoyo: true, repeat: 3, repeatDelay: 0, delay: 1200, loop: -1, loopDelay: 1800 });
+    }
+    if (pend.quests + pend.achievements > 0) camp.add(this.add.image(180, -36, 'dot'));
+
+    // automatic popups: offline gold first, then the daily reward
+    this.time.delayedCall(700, () => {
+      if (!autoShown.offline) {
+        autoShown.offline = true;
+        const g = Meta.takeOffline();
+        if (g > 0) {
+          this.overlay('Reward', { title: t('offlineTitle'), body: t('offlineBody').replace('{n}', String(g)), reward: { gold: g } });
+          return;
+        }
+      }
+      if (!autoShown.daily && Meta.daily().canClaim && Save.data.runs > 0) { autoShown.daily = true; this.overlay('Daily', {}); }
+    });
+
     this.input.once('pointerdown', () => Sfx.unlock());
     this.events.on(Phaser.Scenes.Events.RESUME, () => this.scene.restart());
   }
@@ -97,6 +132,12 @@ export class MenuScene extends Phaser.Scene {
     };
     this.time.delayedCall(Phaser.Math.Between(600, 2500), blink);
     this.tweens.add({ targets: glow, alpha: 0.25, duration: 1400, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+  }
+
+  /** open a modal overlay; the menu rebuilds itself afterwards (fresh counters / dots) */
+  private overlay(key: string, data: object): void {
+    this.scene.launch(key, { ...data, onClose: () => this.scene.restart() });
+    this.scene.bringToTop(key);
   }
 
   private go(key: string): void {

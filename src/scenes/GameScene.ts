@@ -5,7 +5,8 @@ import { Bus, Pad } from '../core/bus';
 import { haptic } from '../core/haptics';
 import { Sfx } from '../core/sfx';
 import { Save } from '../core/save';
-import { currentLang, t } from '../core/i18n';
+import { currentLang, t, upper } from '../core/i18n';
+import { Meta, emptyTally, type RunTally } from '../core/meta';
 import { mulberry32 } from '../core/rng';
 import { Player } from '../entities/Player';
 import { Enemy } from '../entities/Enemy';
@@ -76,6 +77,12 @@ export class GameScene extends Phaser.Scene implements Arena {
   private portal: Phaser.GameObjects.Container | null = null;
   private cullT = 0;
   private god = false;
+  private tally: RunTally = emptyTally();
+  private adRevived = false;
+  /** tutorial step: -1 off, 0 move, 1 attack, 2 hook, 3 devour */
+  private tut = -1;
+  private tutMoved = 0;
+  private tutKills = 0;
 
   constructor() { super('Game'); }
 
@@ -109,8 +116,16 @@ export class GameScene extends Phaser.Scene implements Arena {
     this.weaponGlow = this.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setScale(0.7, 1.6).setAlpha(0.55).setVisible(false);
     this.player.rig.weaponC.addAt(this.weaponGlow, 0);
     this.weaponGlow.setPosition(0, -60);
-    this.weaponIdx = 0;
+    this.weaponIdx = Math.max(0, WEAPONS.findIndex((x) => x.id === (qs.get('weapon') ?? Save.data.weapon)));
     this.applyWeapon();
+    // permanent camp upgrades + weapon stats
+    const p0 = this.player;
+    p0.stats = Meta.startStats();
+    p0.maxHp = p0.hp = Math.round(BALANCE.player.baseHp * p0.stats.hpMul);
+    this.tally = emptyTally();
+    this.adRevived = false;
+    this.tut = Save.data.tutorialDone ? -1 : 0;
+    this.tutMoved = 0; this.tutKills = 0;
 
     for (let i = 0; i < BALANCE.world.maxEnemies; i++) this.enemies.push(new Enemy(this));
     this.hook = new Hook(this);
@@ -123,6 +138,7 @@ export class GameScene extends Phaser.Scene implements Arena {
     this.goldFrac = 0;
     this.pickups = new Pickups(this);
     this.pickups.onCollect = (k, v, x, y) => this.onCollect(k, v, x, y);
+    this.pickups.magnetRadius = BALANCE.pickups.magnetRadius * this.player.stats.magnetMul;
 
     // camera
     const cam = this.cameras.main;
@@ -146,9 +162,8 @@ export class GameScene extends Phaser.Scene implements Arena {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scene.stop('UI');
       Bus.removeAllListeners('ui-hook');
-      Bus.removeAllListeners('ui-weapon');
     });
-    Bus.on('ui-weapon', () => { this.weaponIdx = (this.weaponIdx + 1) % WEAPONS.length; this.applyWeapon(); });
+    if (this.tut === 0) this.time.delayedCall(900, () => { if (this.tut === 0) Bus.emit('tut', 0); });
 
     this.loadRegion();
     if (qs.get('boss') === '1') this.regionKills = this.region.quota;
@@ -382,6 +397,7 @@ export class GameScene extends Phaser.Scene implements Arena {
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
       this.portal?.destroy(); this.portal = null;
       this.regionIdx++;
+      this.tally.regions++;
       if (this.regionIdx >= REGIONS.length) {
         this.regionIdx = 0;
         this.world++;
@@ -415,6 +431,7 @@ export class GameScene extends Phaser.Scene implements Arena {
     if (Pad.hookPressed) { Pad.hookPressed = false; if (this.phase !== 'transition') this.tryHook(); }
 
     if (this.phase !== 'transition') p.update(dt, this.bounds);
+    if (this.tut === 0 && (this.tutMoved += Math.hypot(p.vx, p.vy) * dt) > 350) this.tutStep(1);
     if (!p.dead && this.phase !== 'transition') this.autoAttack();
     this.updateEnemies(dt, ms);
     this.tele.update(dt);
@@ -570,10 +587,19 @@ export class GameScene extends Phaser.Scene implements Arena {
   private killEnemy(e: Enemy, dx: number, dy: number): void {
     const { x, y } = e;
     const def = e.def;
-    if (e.isBoss) { this.ghostPop(e); e.kill(); this.kills++; this.onBossDead(e); return; }
+    if (e.isBoss) {
+      this.ghostPop(e); e.kill(); this.kills++;
+      this.tally.bosses++;
+      const gems = 2 + this.world;
+      this.tally.gems += gems;
+      this.time.delayedCall(700, () => this.fx.number(this.player.x, this.player.y - 220, `+${gems} ${upper(t('gemsEarned'))}`, 'heal'));
+      this.onBossDead(e);
+      return;
+    }
     e.kill();
     this.kills++;
     if (this.phase === 'fight') this.regionKills++;
+    if (this.tut === 1 && ++this.tutKills >= 3) this.tutStep(2);
     this.ghostPop(e);
     this.fx.goo.explode(12, x + dx * 10, y - 30);
     this.fx.gooBig.explode(5, x, y - 30);
@@ -716,7 +742,7 @@ export class GameScene extends Phaser.Scene implements Arena {
     if (p.hp <= 0) {
       p.hp = 0;
       this.tele.clear();
-      p.startDeath(() => this.gameOver());
+      p.startDeath(() => this.onDeath());
       this.fx.shake('boss');
       this.cameras.main.zoomTo(1.25, 900, 'Sine.easeInOut');
     }
@@ -742,6 +768,7 @@ export class GameScene extends Phaser.Scene implements Arena {
         this.hook2.fire(hx, hy, a2, target2, cd);
       }
       Sfx.play('hookThrow');
+      this.tally.hooks++;
     });
   }
 
@@ -751,6 +778,7 @@ export class GameScene extends Phaser.Scene implements Arena {
     e.flashT = 90;
     haptic(15);
     const p = this.player;
+    if (this.tut === 2) this.tutStep(3);
     if (e.isBoss) {
       // far too heavy to drag: the hook bites and lets go
       h.release();
@@ -780,7 +808,7 @@ export class GameScene extends Phaser.Scene implements Arena {
     const p = this.player;
     if (!e.alive) return;
     const busy = p.action?.kind === 'devour';
-    if (!busy && e.frac <= BALANCE.hook.devourThreshold + p.stats.devourBonus) {
+    if (!busy && (this.tut >= 2 || e.frac <= BALANCE.hook.devourThreshold + p.stats.devourBonus)) {
       this.devour(e);
     } else {
       const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1;
@@ -803,7 +831,9 @@ export class GameScene extends Phaser.Scene implements Arena {
       // GULP
       e.kill();
       this.kills++;
+      this.tally.devours++;
       if (this.phase === 'fight') this.regionKills++;
+      if (this.tut >= 2) this.tutStep(4);
       if (p.stats.devourBlast) this.blast(p.x + p.rig.facing * 30, p.y - 20, 210, p.damage * p.stats.dmgMul * 2.5);
       this.fx.shake('devour');
       haptic(JUICE.haptics.devourMs, true);
@@ -931,13 +961,46 @@ export class GameScene extends Phaser.Scene implements Arena {
     }
   }
 
+  private tutStep(n: number): void {
+    if (this.tut < 0 || n <= this.tut) return;
+    this.tut = n;
+    Bus.emit('tut', n);
+    if (n >= 4) { this.tut = -1; Save.data.tutorialDone = true; Save.save(); }
+  }
+
+  /** Death: offer one rewarded-ad revive per run, otherwise game over. */
+  private onDeath(): void {
+    if (this.adRevived) { this.gameOver(); return; }
+    this.adRevived = true;
+    Pad.x = Pad.y = 0;
+    this.scene.pause();
+    this.scene.pause('UI');
+    this.scene.launch('Revive', {
+      onRevive: () => {
+        this.scene.resume('UI');
+        this.scene.resume();
+        const p = this.player;
+        p.revive(0.6);
+        this.cameras.main.zoomTo(this.boss ? JUICE.camera.bossZoom : 1, 500, 'Sine.easeOut');
+        this.fx.lightPillar(p.x, p.y);
+        this.fx.shake('devour');
+        this.fx.number(p.x, p.y - 170, t('revived'), 'devour');
+        Sfx.play('levelup');
+        this.blast(p.x, p.y, 300, p.damage * 4);
+        this.proj.clear();
+      },
+      onGiveUp: () => { this.scene.resume('UI'); this.scene.resume(); this.gameOver(); },
+    });
+    this.scene.bringToTop('Revive');
+  }
+
   private gameOver(): void {
-    Save.data.gold += this.gold;
-    Save.data.runs++;
-    Save.save();
+    const tl = this.tally;
+    tl.kills = this.kills; tl.gold = this.gold; tl.maxLevel = this.player.level; tl.world = this.world;
+    Meta.commitRun(tl);
     this.cameras.main.fadeOut(500, 0, 0, 0);
     this.cameras.main.once(Phaser.Cameras.Scene2D.Events.FADE_OUT_COMPLETE, () => {
-      this.scene.start('GameOver', { gold: this.gold, kills: this.kills, level: this.player.level, time: this.runTime, world: this.world, region: this.regionIdx });
+      this.scene.start('GameOver', { gold: this.gold, kills: this.kills, level: this.player.level, time: this.runTime, world: this.world, region: this.regionIdx, gems: tl.gems });
     });
   }
 }

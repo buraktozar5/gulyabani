@@ -1,9 +1,13 @@
+import { Capacitor } from '@capacitor/core';
+import { Preferences } from '@capacitor/preferences';
+
 /**
- * Versioned save system. Data is stored in localStorage now; in stage 4/6 the same
- * snapshot is mirrored to Capacitor Preferences on Android (more durable than WebView storage).
+ * Versioned save system. Data is stored in localStorage and, on Android, mirrored to
+ * Capacitor Preferences (SharedPreferences — survives WebView storage clears). On load the
+ * newer of the two snapshots wins.
  * Every structural change bumps SAVE_VERSION and adds a migration step — old saves never break.
  */
-export const SAVE_VERSION = 1;
+export const SAVE_VERSION = 2;
 const KEY = 'gulyabani_save';
 
 export type Lang = 'tr' | 'en';
@@ -27,6 +31,16 @@ export interface SaveData {
   runs: number;
   bestWorld: number;
   upgrades: Record<string, number>;
+  // ---- v2: meta progression
+  weapon: string;
+  ownedWeapons: string[];
+  /** lifetime counters (kills, devours, bosses…) */
+  stats: Record<string, number>;
+  achievements: string[];
+  daily: { streak: number; lastDay: number };
+  quests: { day: number; list: { id: string; target: number; claimed: boolean }[]; progress: Record<string, number> };
+  adFree: boolean;
+  purchases: string[];
 }
 
 function defaults(): SaveData {
@@ -42,12 +56,21 @@ function defaults(): SaveData {
     runs: 0,
     bestWorld: 1,
     upgrades: {},
+    weapon: 'cleaver',
+    ownedWeapons: ['cleaver'],
+    stats: {},
+    achievements: [],
+    daily: { streak: 0, lastDay: -1 },
+    quests: { day: -1, list: [], progress: {} },
+    adFree: false,
+    purchases: [],
   };
 }
 
 /** migrations[n] upgrades a save from version n to n+1 */
 const migrations: Record<number, (d: any) => any> = {
-  // 1: (d) => ({ ...d, newField: 0, version: 2 }),
+  // v1 -> v2: meta progression fields are filled from defaults by the deep merge below
+  1: (d) => ({ ...d, version: 2 }),
 };
 
 function migrate(raw: any): SaveData {
@@ -60,8 +83,28 @@ function migrate(raw: any): SaveData {
   return { ...base, ...d, settings: { ...base.settings, ...(d.settings ?? {}) }, version: SAVE_VERSION };
 }
 
+const native = () => Capacitor.isNativePlatform();
+
 class SaveManager {
   data: SaveData = defaults();
+  /** minutes the game was closed (measured once at boot, before anything re-saves) */
+  offlineMinutes = 0;
+
+  /** Boot-time load: localStorage + (on Android) Preferences, newest wins. */
+  async loadAsync(): Promise<SaveData> {
+    this.load();
+    if (native()) {
+      try {
+        const { value } = await Preferences.get({ key: KEY });
+        if (value) {
+          const p = migrate(JSON.parse(value));
+          if ((p.lastSeen ?? 0) > (this.data.lastSeen ?? 0)) this.data = p;
+        }
+      } catch (e) { console.warn('[save] preferences read failed', e); }
+    }
+    this.offlineMinutes = Math.max(0, (Date.now() - this.data.lastSeen) / 60000);
+    return this.data;
+  }
 
   load(): SaveData {
     try {
@@ -81,7 +124,9 @@ class SaveManager {
   save(): void {
     this.data.lastSeen = Date.now();
     try {
-      localStorage.setItem(KEY, JSON.stringify(this.data));
+      const txt = JSON.stringify(this.data);
+      localStorage.setItem(KEY, txt);
+      if (native()) Preferences.set({ key: KEY, value: txt }).catch((e) => console.warn('[save] preferences write failed', e));
     } catch (e) {
       console.warn('[save] failed', e);
     }

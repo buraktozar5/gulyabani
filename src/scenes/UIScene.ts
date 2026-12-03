@@ -6,8 +6,6 @@ import { makeButton } from '../core/ui';
 import { Sfx } from '../core/sfx';
 import { t, upper } from '../core/i18n';
 import type { HudState, RegionInfo } from './GameScene';
-import type { WeaponInfo } from '../art/weapons';
-import { ART_RES } from '../art/atlas';
 
 /** HUD overlay on its own camera (never shakes): bars, counters, floating joystick, hook button. */
 export class UIScene extends Phaser.Scene {
@@ -23,7 +21,6 @@ export class UIScene extends Phaser.Scene {
   private hookCd!: Phaser.GameObjects.Graphics;
   private hookReadyGlow!: Phaser.GameObjects.Image;
   private hurtVig!: Phaser.GameObjects.Image;
-  private weaponIcon!: Phaser.GameObjects.Image;
   private joyBase!: Phaser.GameObjects.Image;
   private joyKnob!: Phaser.GameObjects.Image;
   private joyId = -1;
@@ -80,13 +77,6 @@ export class UIScene extends Phaser.Scene {
     pause.add(this.add.image(0, -4, 'pause-icon'));
     this.goldIcon = this.add.image(w - safe.right - 136, top + 44, 'cast', 'i_coin').setScale(0.5 * 1.5);
     this.goldText = this.add.text(w - safe.right - 162, top + 42, '0', { fontFamily: FONT_UI, fontSize: '40px', color: COLORS.textGold, stroke: '#140d09', strokeThickness: 7 }).setOrigin(1, 0.5);
-
-    // ---- weapon test button (stage 2 only — equipment system replaces it)
-    const wb = makeButton(this, w - safe.right - 62, top + 250, '', { texture: 'btn-round', onClick: () => Bus.emit('ui-weapon') });
-    wb.setScale(0.85);
-    this.weaponIcon = this.add.image(0, -4, 'cast', 'w_cleaver').setScale(0.5 * 0.42).setAngle(35);
-    wb.add(this.weaponIcon);
-    this.add.text(w - safe.right - 62, top + 306, t('weaponTest'), { fontFamily: FONT_UI, fontSize: '16px', color: COLORS.textDim, stroke: '#000', strokeThickness: 4 }).setOrigin(0.5);
 
     // ---- HOOK button
     const hx = w - safe.right - 128, hy = h - safe.bottom - 170;
@@ -165,7 +155,7 @@ export class UIScene extends Phaser.Scene {
       this.tweens.add({ targets: this.hurtVig, alpha: 0, duration: 420 });
     };
     const onLevel = (lv: number) => this.onLevel(lv);
-    const onWeapon = (wi: WeaponInfo) => { this.weaponIcon.setFrame(wi.frame); this.weaponIcon.setScale((0.42 / ART_RES) * (wi.id === 'scythe' ? 0.85 : 1)); };
+    const onTut = (n: number) => this.tutorial(n);
     this.buildProgressUi(w, h, top);
     const onRegion = (r: RegionInfo) => this.banner(r);
     const onWarn = (name: string) => this.bossWarn(name);
@@ -176,9 +166,9 @@ export class UIScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       Bus.off('region', onRegion); Bus.off('boss-warn', onWarn); Bus.off('boss-up', onBossUp); Bus.off('boss-dead', onBossDead); Bus.off('portal-open', onPortal);
     });
-    Bus.on('hud', onHud); Bus.on('gold-fly', onGold); Bus.on('xp-fly', onXp); Bus.on('player-hurt', onHurt); Bus.on('levelup', onLevel); Bus.on('weapon', onWeapon);
+    Bus.on('hud', onHud); Bus.on('gold-fly', onGold); Bus.on('xp-fly', onXp); Bus.on('player-hurt', onHurt); Bus.on('levelup', onLevel); Bus.on('tut', onTut);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
-      Bus.off('hud', onHud); Bus.off('gold-fly', onGold); Bus.off('xp-fly', onXp); Bus.off('player-hurt', onHurt); Bus.off('levelup', onLevel); Bus.off('weapon', onWeapon);
+      Bus.off('hud', onHud); Bus.off('gold-fly', onGold); Bus.off('xp-fly', onXp); Bus.off('player-hurt', onHurt); Bus.off('levelup', onLevel); Bus.off('tut', onTut);
     });
   }
 
@@ -202,6 +192,46 @@ export class UIScene extends Phaser.Scene {
       this.bossTrail.scaleX = this.bossTrailW;
     }
     if (this.arrow.visible) (this.arrow.getAt(0) as Phaser.GameObjects.Image).setScale(1 + Math.sin(_t * 0.012) * 0.15);
+  }
+
+  // ---------------------------------------------------------------- tutorial
+  private tutBox: Phaser.GameObjects.Container | null = null;
+  private tutExtras: Phaser.GameObjects.GameObject[] = [];
+
+  private tutorial(n: number): void {
+    const { width: w, height: h } = this.scale;
+    const clear = () => {
+      for (const o of this.tutExtras) { this.tweens.killTweensOf(o); o.destroy(); }
+      this.tutExtras = [];
+      if (this.tutBox) { const b = this.tutBox; this.tutBox = null; this.tweens.add({ targets: b, alpha: 0, y: b.y + 30, duration: 200, onComplete: () => b.destroy() }); }
+    };
+    clear();
+    const key = (['tutMove', 'tutAttack', 'tutHook', 'tutDevour', 'tutDone'] as const)[n];
+    if (!key) return;
+    const y = n >= 2 ? h * 0.6 : h * 0.66;
+    const tx = this.add.text(0, 0, t(key), { fontFamily: FONT_UI, fontSize: '34px', color: '#fff', stroke: '#0b0f0c', strokeThickness: 7, align: 'center' }).setOrigin(0.5).setLineSpacing(6);
+    const bg = this.add.rectangle(0, 0, Math.max(420, tx.width + 60), tx.height + 40, 0x0b0f0c, 0.72).setStrokeStyle(3, 0x9dff8a, 0.8);
+    const box = this.add.container(w / 2, y + 30, [bg, tx]).setAlpha(0);
+    this.tweens.add({ targets: box, alpha: 1, y, duration: 260, ease: 'Back.out(2)' });
+    this.tutBox = box;
+    Sfx.play('open');
+    if (n === 0) {
+      // a ghost thumb that drags on the left side
+      const hand = this.add.circle(w * 0.28, h * 0.78, 34, 0xffffff, 0.75).setStrokeStyle(5, 0x0b0f0c);
+      const ring = this.add.image(w * 0.28, h * 0.78, 'joy-base').setAlpha(0.6).setScale(0.8);
+      this.tweens.add({ targets: hand, x: { from: w * 0.28 - 60, to: w * 0.28 + 60 }, y: { from: h * 0.78 + 20, to: h * 0.78 - 40 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+      this.tutExtras.push(ring, hand);
+    } else if (n === 2 || n === 3) {
+      // point at the hook button
+      const hb = this.hookBtn;
+      const ring = this.add.circle(hb.x, hb.y, 110).setStrokeStyle(8, 0x9dff8a).setFillStyle(0x9dff8a, 0.08);
+      this.tweens.add({ targets: ring, scale: 1.18, alpha: 0.4, duration: 500, yoyo: true, repeat: -1 });
+      const arrow = this.add.text(hb.x - 150, hb.y - 140, '➘', { fontFamily: FONT_UI, fontSize: '90px', color: '#9dff8a', stroke: '#0b0f0c', strokeThickness: 8 }).setOrigin(0.5);
+      this.tweens.add({ targets: arrow, x: arrow.x + 24, y: arrow.y + 24, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
+      this.tutExtras.push(ring, arrow);
+    } else if (n === 4) {
+      this.time.delayedCall(1800, () => { if (this.tutBox === box) clear(); });
+    }
   }
 
   // ---------------------------------------------------------------- region / boss UI

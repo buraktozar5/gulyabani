@@ -14,6 +14,7 @@ import { UIScene } from './scenes/UIScene';
 import { LevelUpScene } from './scenes/LevelUpScene';
 import { GameOverScene } from './scenes/GameOverScene';
 import { RigDebugScene } from './scenes/RigDebugScene';
+import { DailyScene, RewardScene, ReviveScene } from './scenes/Overlays';
 
 const game = new Phaser.Game({
   type: Phaser.AUTO,
@@ -25,7 +26,7 @@ const game = new Phaser.Game({
   render: { antialias: true, powerPreference: 'high-performance', roundPixels: false },
   input: { activePointers: 3 },
   fps: { target: 60 },
-  scene: [BootScene, PreloadScene, MenuScene, SettingsScene, CampScene, GameScene, UIScene, LevelUpScene, GameOverScene, RigDebugScene],
+  scene: [BootScene, PreloadScene, MenuScene, SettingsScene, CampScene, GameScene, UIScene, LevelUpScene, GameOverScene, RigDebugScene, DailyScene, RewardScene, ReviveScene],
 });
 
 (window as any).__game = game;

@@ -117,6 +117,15 @@ export class Player {
     ], [{ at: 1250, fn: onDone }], 0);
   }
 
+  /** Rewarded-ad revive: stand back up with a share of max HP and long invulnerability. */
+  revive(hpFrac: number): void {
+    this.dead = false;
+    this.action = null;
+    this.hp = Math.round(this.maxHp * hpFrac);
+    this.iFrames = 2500;
+    this.vx = this.vy = 0;
+  }
+
   setFacing(dx: number): void {
     if (Math.abs(dx) > 0.05) this.rig.setFacing(dx);
   }

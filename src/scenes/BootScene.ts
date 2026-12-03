@@ -5,7 +5,9 @@ export class BootScene extends Phaser.Scene {
   constructor() { super('Boot'); }
 
   async create(): Promise<void> {
-    Save.load();
+    await Save.loadAsync();
+    // persist when the app goes to background (Android may kill it afterwards)
+    document.addEventListener('visibilitychange', () => { if (document.hidden) Save.save(); });
     // Make sure web fonts are ready before any Text object is created.
     try {
       await Promise.race([
