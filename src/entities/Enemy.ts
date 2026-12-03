@@ -71,8 +71,7 @@ export class Enemy {
     this.kx += dirX * k;
     this.ky += dirY * k;
     this.sqx = 1.35; this.sqy = 0.7;
-    this.windT = 0; // interrupt attack
-    this.stunT = Math.max(this.stunT, 120);
+    // normal hits do NOT interrupt an attack wind-up: monsters must be able to hit back
   }
 
   sync(): void {

@@ -98,7 +98,7 @@ export class GameScene extends Phaser.Scene {
     Bus.on('ui-weapon', () => { this.weaponIdx = (this.weaponIdx + 1) % WEAPONS.length; this.applyWeapon(); });
 
     // initial monsters so there is something to hit right away
-    for (let i = 0; i < 5; i++) this.spawnGroup(true);
+    for (let i = 0; i < 4; i++) this.spawnGroup(true);
   }
 
   // ------------------------------------------------------------------ world
@@ -164,7 +164,8 @@ export class GameScene extends Phaser.Scene {
     const defs = BALANCE.enemies;
     const useSlime = Math.random() < 0.55;
     const def: EnemyDef = useSlime ? defs.slime : defs.ghoul;
-    const n = useSlime ? 3 + Math.floor(Math.random() * 3) : 1 + Math.floor(Math.random() * 2);
+    const ramp = Math.floor(this.runTime / 45);
+    const n = (useSlime ? 4 + Math.floor(Math.random() * 3) : 2 + Math.floor(Math.random() * 2)) + ramp;
     const a = Math.random() * Math.PI * 2;
     const dist = near ? 380 + Math.random() * 300 : 760 + Math.random() * 200;
     const cx = Phaser.Math.Clamp(this.player.x + Math.cos(a) * dist, this.bounds.left, this.bounds.right);
@@ -172,7 +173,7 @@ export class GameScene extends Phaser.Scene {
     for (let i = 0; i < n; i++) {
       const e = this.enemies.find((q) => !q.alive);
       if (!e) return;
-      e.spawn(def, cx + (Math.random() - 0.5) * 120, cy + (Math.random() - 0.5) * 120, 1 + this.runTime / 240);
+      e.spawn(def, cx + (Math.random() - 0.5) * 120, cy + (Math.random() - 0.5) * 120, 1 + this.runTime / 100);
     }
   }
 
@@ -239,6 +240,9 @@ export class GameScene extends Phaser.Scene {
     Bus.emit('hud', this.hud);
   }
 
+  /** enemies hit harder the longer you survive */
+  private dmgScale(): number { return 1 + this.runTime / 150; }
+
   private handPos(): [number, number] {
     const v = this.player.rig.backHandWorld(this.v2);
     return [v.x, v.y];
@@ -291,8 +295,8 @@ export class GameScene extends Phaser.Scene {
     if (anyHit) {
       p.swingPause = anyCrit ? JUICE.hitStop.swingCritMs : JUICE.hitStop.swingNormalMs;
       if (JUICE.hitStop.globalMs > 0) this.fx.hitStop(JUICE.hitStop.globalMs);
-      this.fx.shake(anyCrit ? 'crit' : 'small');
-      haptic(anyCrit ? 25 : JUICE.haptics.hitMs);
+      // only crits shake / vibrate — constant micro-shakes on every swing read as stutter
+      if (anyCrit) { this.fx.shake('crit'); haptic(20); }
       Sfx.play(anyCrit ? 'crit' : 'hit');
     }
   }
@@ -362,7 +366,7 @@ export class GameScene extends Phaser.Scene {
           if (e.windT <= 0) {
             e.attackT = def.cooldownMs;
             e.sqx = 1.25; e.sqy = 0.8;
-            if (d < def.attackRange + 30) this.hurtPlayer(def.damage, e);
+            if (d < def.attackRange + 30) this.hurtPlayer(Math.round(def.damage * this.dmgScale()), e);
           }
         } else if (e.stunT <= 0) {
           if (d < def.attackRange && e.attackT <= 0 && !p.dead) e.windT = def.windupMs;
@@ -379,7 +383,7 @@ export class GameScene extends Phaser.Scene {
           if (e.hopZ <= 0) {
             e.hopZ = 0; e.hopVz = 0; e.vx = e.vy = 0;
             e.sqx = 1.35; e.sqy = 0.7;
-            if (d < def.attackRange + 10 && e.attackT <= 0 && !p.dead) { this.hurtPlayer(def.damage, e); e.attackT = def.cooldownMs; }
+            if (d < def.attackRange + 10 && e.attackT <= 0 && !p.dead) { this.hurtPlayer(Math.round(def.damage * this.dmgScale()), e); e.attackT = def.cooldownMs; }
           }
         } else if (e.stunT <= 0) {
           if (e.hopT < 130 && e.hopT > 0) { e.sqx = 1.2; e.sqy = 0.78; }
@@ -518,7 +522,6 @@ export class GameScene extends Phaser.Scene {
       const hd = (BALANCE.player.hookDamage + Math.round(p.damage * p.stats.dmgMul * 0.5)) * (p.stats.chainDmg ? 2 : 1);
       this.hitEnemy(e, hd, false, dx / d, dy / d, 120);
       e.stunT = 700;
-      this.fx.shake('small');
       Sfx.play('hit');
     }
   }

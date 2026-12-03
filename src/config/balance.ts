@@ -33,7 +33,7 @@ export const BALANCE = {
     attackIntervalMs: 560,
     critChance: 0.12,
     critMult: 2,
-    iFramesMs: 550,
+    iFramesMs: 350,
     hookDamage: 10,
   },
   hook: {
@@ -50,14 +50,14 @@ export const BALANCE = {
     growth: 1.35,
   },
   pickups: { magnetRadius: 150, magnetSpeed: 1100, meatHealPct: 0.08 },
-  world: { maxEnemies: 60, arenaW: 2200, arenaH: 3000, testSpawnEveryMs: 1600, testMaxAlive: 18 },
+  world: { maxEnemies: 60, arenaW: 2200, arenaH: 3000, testSpawnEveryMs: 1100, testMaxAlive: 34 },
   enemies: {
     ghoul: {
-      frame: 'e_ghoul', hp: 64, speed: 88, radius: 30, damage: 12, attackRange: 72, windupMs: 450, cooldownMs: 1200,
+      frame: 'e_ghoul', hp: 110, speed: 100, radius: 30, damage: 15, attackRange: 88, windupMs: 380, cooldownMs: 1000,
       xp: 3, gold: [1, 3], meatChance: 0.12, scale: 0.92, behavior: 'walker', heavy: 0, goo: 0x7dff6a,
     },
     slime: {
-      frame: 'e_slime', hp: 24, speed: 135, radius: 20, damage: 6, attackRange: 46, windupMs: 260, cooldownMs: 900,
+      frame: 'e_slime', hp: 42, speed: 150, radius: 20, damage: 8, attackRange: 60, windupMs: 260, cooldownMs: 800,
       xp: 1, gold: [0, 1], meatChance: 0.04, scale: 0.85, behavior: 'hopper', heavy: 0, goo: 0x6ad83a,
     },
   } satisfies Record<string, EnemyDef>,

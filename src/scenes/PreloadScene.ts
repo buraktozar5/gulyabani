@@ -4,6 +4,7 @@ import { buttonTexture, canvasTexture, panelTexture, radialGlow, roundRectPath }
 import { paintSwampBackdrop } from '../core/menuArt';
 import { t } from '../core/i18n';
 import { buildSvgAtlas } from '../art/atlas';
+import { buildBitmapFont } from '../core/bitmapFont';
 import { gulyabaniParts } from '../art/gulyabani';
 import { weaponParts } from '../art/weapons';
 import { enemyParts } from '../art/enemies';
@@ -41,6 +42,7 @@ export class PreloadScene extends Phaser.Scene {
       () => paintGroundTile(this, 'ground_swamp'),
       () => { paintSwoosh(this, 'swoosh'); paintHitStar(this, 'hitstar'); paintDarkness(this, 'darkness'); paintOrb(this, 'orb'); },
       () => hudTextures(this),
+      () => buildBitmapFont(this, 'dmgfont', FONT_UI, 56, 6, '0123456789KMBT.+-!/ ABCDEFGHIJKLMNOPQRSTUVWXYZİÜŞĞÖÇ'),
       () => {
         cardTexture(this, 'card-common', '#5a5446', '#2a2620', '#cfc6ae');
         cardTexture(this, 'card-rare', '#2a5a8a', '#10243a', '#7fd0ff');

@@ -75,7 +75,7 @@ export class Player {
       { to: strike, dur: 65, ease: E.Expo.In },
       { to: strike, dur: 60, ease: E.Linear },
       { to: 'base', dur: 190, ease: E.Cubic.InOut },
-    ], [{ at: 115, fn: onStrike }], 0.65);
+    ], [{ at: 115, fn: onStrike }], 1); // no slowdown while swinging (felt like a hitch)
   }
 
   startHook(angle: number, onThrow: () => void): void {
@@ -85,7 +85,7 @@ export class Player {
       { to: POSES.hookThrow, dur: 70, ease: E.Expo.Out },
       { to: POSES.hookThrow, dur: 160, ease: E.Linear },
       { to: 'base', dur: 180, ease: E.Cubic.InOut },
-    ], [{ at: 120, fn: onThrow }], 0.5);
+    ], [{ at: 120, fn: onThrow }], 1);
   }
 
   startDevour(onGulp: () => void, onBurp: () => void): void {
@@ -104,7 +104,7 @@ export class Player {
     this.play('hurt', [
       { to: POSES.hurt, dur: 60, ease: E.Quadratic.Out },
       { to: 'base', dur: 220, ease: E.Back.Out },
-    ], [], 0.8);
+    ], [], 1);
   }
 
   startDeath(onDone: () => void): void {

@@ -1,5 +1,4 @@
 import Phaser from 'phaser';
-import { FONT_UI } from '../config/game';
 import { JUICE } from '../config/juice';
 import { Save } from '../core/save';
 import { formatNum } from '../core/bus';
@@ -23,7 +22,7 @@ export class Fx {
   private swooshGlows: Phaser.GameObjects.Image[] = [];
   private stars: Phaser.GameObjects.Image[] = [];
   private splats: Phaser.GameObjects.Image[] = [];
-  private texts: Phaser.GameObjects.Text[] = [];
+  private texts: Phaser.GameObjects.BitmapText[] = [];
   hitStopMs = 0;
 
   constructor(private scene: Phaser.Scene) {
@@ -142,25 +141,23 @@ export class Fx {
   number(x: number, y: number, value: number | string, kind: 'normal' | 'crit' | 'devour' | 'heal' | 'player' | 'xp'): void {
     let t = this.texts.find((s) => !s.visible);
     if (!t) {
-      t = this.scene.add.text(0, 0, '', { fontFamily: FONT_UI, fontSize: '34px', color: '#fff', stroke: '#140d09', strokeThickness: 7 })
-        .setOrigin(0.5).setDepth(DEPTH.text);
+      if (this.texts.length >= 40) return; // hard cap, never allocate during combat spikes
+      t = this.scene.add.bitmapText(0, 0, 'dmgfont', '', 56).setOrigin(0.5).setDepth(DEPTH.text);
       this.texts.push(t);
     }
     const str = typeof value === 'number' ? formatNum(value) : value;
     const style = {
-      normal: { c: '#ffffff', s: 34 }, crit: { c: '#ffd23a', s: 50 }, devour: { c: '#9dff6a', s: 58 },
-      heal: { c: '#7dff8a', s: 34 }, player: { c: '#ff5a4a', s: 38 }, xp: { c: '#c8ffb0', s: 28 },
+      normal: { c: 0xffffff, s: 0.6 }, crit: { c: 0xffd23a, s: 0.9 }, devour: { c: 0x9dff6a, s: 1.05 },
+      heal: { c: 0x7dff8a, s: 0.6 }, player: { c: 0xff5a4a, s: 0.68 }, xp: { c: 0xc8ffb0, s: 0.5 },
     }[kind];
     this.scene.tweens.killTweensOf(t);
-    t.setVisible(true).setText(kind === 'crit' ? str + '!' : str).setColor(style.c).setFontSize(style.s)
-      .setPosition(x + (Math.random() - 0.5) * 30, y).setAlpha(1).setScale(0.2).setAngle((Math.random() - 0.5) * 12);
+    t.setVisible(true).setText(kind === 'crit' ? str + '!' : str).setTint(style.c)
+      .setPosition(x + (Math.random() - 0.5) * 30, y).setAlpha(1).setScale(style.s * 0.3).setAngle((Math.random() - 0.5) * 12);
     const rise = JUICE.damageNumbers.riseY * (kind === 'devour' ? 1.3 : 1);
-    this.scene.tweens.add({ targets: t, scale: kind === 'crit' || kind === 'devour' ? 1.25 : 1.05, duration: 110, ease: 'Back.out(3)' });
-    this.scene.tweens.add({ targets: t, y: y - rise, duration: JUICE.damageNumbers.lifeMs, ease: 'Cubic.out' });
-    this.scene.tweens.add({
-      targets: t, alpha: 0, scale: 0.7, delay: JUICE.damageNumbers.lifeMs * 0.6, duration: JUICE.damageNumbers.lifeMs * 0.4,
-      onComplete: () => t!.setVisible(false),
-    });
+    const life = JUICE.damageNumbers.lifeMs;
+    this.scene.tweens.add({ targets: t, scale: style.s * 1.1, duration: 110, ease: 'Back.out(3)' });
+    this.scene.tweens.add({ targets: t, y: y - rise, duration: life, ease: 'Cubic.out' });
+    this.scene.tweens.add({ targets: t, alpha: 0, delay: life * 0.6, duration: life * 0.4, onComplete: () => t!.setVisible(false) });
   }
 
   /** Column of light + rising sparkles around the player on level-up. */

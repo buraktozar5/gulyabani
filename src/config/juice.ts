@@ -25,7 +25,7 @@ export const JUICE = {
     boss: [260, 0.018] as [number, number],
     playerHit: [160, 0.01] as [number, number],
   },
-  knockback: { normal: 220, crit: 360, heavyResist: 0.35 },
+  knockback: { normal: 110, crit: 260, heavyResist: 0.35 },
   flashMs: 70,
   damageNumbers: { riseY: 70, lifeMs: 650, critScale: 1.6 },
   camera: { lerp: 0.12, lookAhead: 70, bossZoom: 0.82, zoom: 1 },
