@@ -4,8 +4,8 @@ import { Bus, Pad, formatNum } from '../core/bus';
 import { readSafeArea } from '../core/safeArea';
 import { makeButton } from '../core/ui';
 import { Sfx } from '../core/sfx';
-import { t } from '../core/i18n';
-import type { HudState } from './GameScene';
+import { t, upper } from '../core/i18n';
+import type { HudState, RegionInfo } from './GameScene';
 import type { WeaponInfo } from '../art/weapons';
 import { ART_RES } from '../art/atlas';
 
@@ -33,6 +33,16 @@ export class UIScene extends Phaser.Scene {
   private goldShown = 0;
   private keys!: Record<string, Phaser.Input.Keyboard.Key>;
   private barW = 300;
+  private quotaBox!: Phaser.GameObjects.Container;
+  private quotaFill!: Phaser.GameObjects.Image;
+  private quotaText!: Phaser.GameObjects.Text;
+  private bossBox!: Phaser.GameObjects.Container;
+  private bossFill!: Phaser.GameObjects.Image;
+  private bossTrail!: Phaser.GameObjects.Image;
+  private bossName!: Phaser.GameObjects.Text;
+  private bossTrailW = 1;
+  private arrow!: Phaser.GameObjects.Container;
+  private shownQuota = -1;
 
   constructor() { super('UI'); }
 
@@ -72,11 +82,11 @@ export class UIScene extends Phaser.Scene {
     this.goldText = this.add.text(w - safe.right - 162, top + 42, '0', { fontFamily: FONT_UI, fontSize: '40px', color: COLORS.textGold, stroke: '#140d09', strokeThickness: 7 }).setOrigin(1, 0.5);
 
     // ---- weapon test button (stage 2 only — equipment system replaces it)
-    const wb = makeButton(this, w - safe.right - 62, top + 150, '', { texture: 'btn-round', onClick: () => Bus.emit('ui-weapon') });
+    const wb = makeButton(this, w - safe.right - 62, top + 250, '', { texture: 'btn-round', onClick: () => Bus.emit('ui-weapon') });
     wb.setScale(0.85);
     this.weaponIcon = this.add.image(0, -4, 'cast', 'w_cleaver').setScale(0.5 * 0.42).setAngle(35);
     wb.add(this.weaponIcon);
-    this.add.text(w - safe.right - 62, top + 206, t('weaponTest'), { fontFamily: FONT_UI, fontSize: '16px', color: COLORS.textDim, stroke: '#000', strokeThickness: 4 }).setOrigin(0.5);
+    this.add.text(w - safe.right - 62, top + 306, t('weaponTest'), { fontFamily: FONT_UI, fontSize: '16px', color: COLORS.textDim, stroke: '#000', strokeThickness: 4 }).setOrigin(0.5);
 
     // ---- HOOK button
     const hx = w - safe.right - 128, hy = h - safe.bottom - 170;
@@ -148,7 +158,7 @@ export class UIScene extends Phaser.Scene {
 
     // bus
     const onHud = (s: HudState) => this.onHud(s);
-    const onGold = (x: number, y: number) => this.flyIcon(x, y, true);
+    const onGold = (x: number, y: number, n = 1) => this.flyIcon(x, y, true, n);
     const onXp = (x: number, y: number) => this.flyIcon(x, y, false);
     const onHurt = () => {
       this.hurtVig.setAlpha(0.75);
@@ -156,6 +166,16 @@ export class UIScene extends Phaser.Scene {
     };
     const onLevel = (lv: number) => this.onLevel(lv);
     const onWeapon = (wi: WeaponInfo) => { this.weaponIcon.setFrame(wi.frame); this.weaponIcon.setScale((0.42 / ART_RES) * (wi.id === 'scythe' ? 0.85 : 1)); };
+    this.buildProgressUi(w, h, top);
+    const onRegion = (r: RegionInfo) => this.banner(r);
+    const onWarn = (name: string) => this.bossWarn(name);
+    const onBossUp = (name: string) => this.showBoss(name);
+    const onBossDead = () => this.bossDead();
+    const onPortal = () => this.bigText(t('gateOpen'), h * 0.4, 34, COLORS.textToxic, 2200);
+    Bus.on('region', onRegion); Bus.on('boss-warn', onWarn); Bus.on('boss-up', onBossUp); Bus.on('boss-dead', onBossDead); Bus.on('portal-open', onPortal);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      Bus.off('region', onRegion); Bus.off('boss-warn', onWarn); Bus.off('boss-up', onBossUp); Bus.off('boss-dead', onBossDead); Bus.off('portal-open', onPortal);
+    });
     Bus.on('hud', onHud); Bus.on('gold-fly', onGold); Bus.on('xp-fly', onXp); Bus.on('player-hurt', onHurt); Bus.on('levelup', onLevel); Bus.on('weapon', onWeapon);
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       Bus.off('hud', onHud); Bus.off('gold-fly', onGold); Bus.off('xp-fly', onXp); Bus.off('player-hurt', onHurt); Bus.off('levelup', onLevel); Bus.off('weapon', onWeapon);
@@ -176,6 +196,90 @@ export class UIScene extends Phaser.Scene {
     if (this.trailW > target) this.trailW = Math.max(target, this.trailW - delta * 0.0006);
     else this.trailW = target;
     this.hpTrail.scaleX = this.trailW;
+    if (this.bossBox.visible) {
+      const bt = this.bossFill.scaleX;
+      this.bossTrailW = this.bossTrailW > bt ? Math.max(bt, this.bossTrailW - delta * 0.00035) : bt;
+      this.bossTrail.scaleX = this.bossTrailW;
+    }
+    if (this.arrow.visible) (this.arrow.getAt(0) as Phaser.GameObjects.Image).setScale(1 + Math.sin(_t * 0.012) * 0.15);
+  }
+
+  // ---------------------------------------------------------------- region / boss UI
+  private buildProgressUi(w: number, h: number, top: number): void {
+    const y = top + 150;
+    // kill quota bar (fills up until the warden comes)
+    const frame = this.add.image(0, 0, 'bar-frame').setScale(0.95, 0.55);
+    this.quotaFill = this.add.image(-142, 0, 'bar-fill').setOrigin(0, 0.5).setTint(0xc8a050).setScale(0, 0.45);
+    const skull = this.add.image(-168, 0, 'cast', 'd_skull').setScale(0.5 * 0.55);
+    this.quotaText = this.add.text(0, 0, '', { fontFamily: FONT_UI, fontSize: '18px', color: '#fff', stroke: '#140d09', strokeThickness: 4 }).setOrigin(0.5);
+    this.quotaBox = this.add.container(w / 2, y, [frame, this.quotaFill, skull, this.quotaText]);
+
+    // boss bar
+    const bw = 560;
+    const bframe = this.add.image(0, 0, 'bar-frame').setDisplaySize(bw + 36, 46);
+    this.bossTrail = this.add.image(-bw / 2, 0, 'bar-fill').setOrigin(0, 0.5).setTint(0xfff2d0).setDisplaySize(bw, 30);
+    this.bossFill = this.add.image(-bw / 2, 0, 'bar-fill').setOrigin(0, 0.5).setTint(0xb02aff).setDisplaySize(bw, 30);
+    const gloss = this.add.image(-bw / 2, -7, 'bar-gloss').setOrigin(0, 0.5).setDisplaySize(bw, 8).setAlpha(0.45);
+    this.bossName = this.add.text(0, -42, '', { fontFamily: FONT_UI, fontSize: '30px', color: '#ffd8d0', stroke: '#140d09', strokeThickness: 7 }).setOrigin(0.5);
+    const skullL = this.add.image(-bw / 2 - 26, 0, 'cast', 'd_skull').setScale(0.5 * 0.7);
+    this.bossBox = this.add.container(w / 2, y + 16, [bframe, this.bossTrail, this.bossFill, gloss, skullL, this.bossName]).setVisible(false);
+    // remember base scales so scaleX can be driven as a 0..1 fraction
+    this.bossFill.setData('sx', this.bossFill.scaleX);
+    this.bossTrail.setData('sx', this.bossTrail.scaleX);
+
+    // portal arrow
+    const g = this.add.graphics();
+    g.fillStyle(0x0b0f0c, 1); g.fillTriangle(30, 0, -18, -24, -18, 24);
+    g.fillStyle(0x9dff8a, 1); g.fillTriangle(22, 0, -12, -17, -12, 17);
+    const gl = this.add.image(0, 0, 'glow').setTint(0x7dff6a).setBlendMode(Phaser.BlendModes.ADD).setScale(1.2).setAlpha(0.6);
+    this.arrow = this.add.container(0, 0, [gl, g]).setVisible(false);
+    void h;
+  }
+
+  private banner(r: RegionInfo): void {
+    const { width: w, height: h } = this.scale;
+    this.quotaBox.setVisible(true); this.bossBox.setVisible(false);
+    this.shownQuota = -1;
+    const sub = this.add.text(w / 2, h * 0.3 - 54, `${t('world')} ${r.world}  ·  ${r.index + 1}/4`, { fontFamily: FONT_UI, fontSize: '30px', color: COLORS.textGold, stroke: '#140d09', strokeThickness: 7 }).setOrigin(0.5).setAlpha(0);
+    const name = this.add.text(w / 2, h * 0.3, r.name, { fontFamily: FONT_UI, fontSize: '66px', color: '#f4ecd4', stroke: '#140d09', strokeThickness: 12 }).setOrigin(0.5).setScale(1.6).setAlpha(0).setShadow(0, 6, '#000', 6, true, true);
+    const line = this.add.rectangle(w / 2, h * 0.3 + 50, 10, 4, 0xc8a050).setAlpha(0);
+    this.tweens.add({ targets: name, scale: 1, alpha: 1, duration: 450, ease: 'Back.out(1.6)' });
+    this.tweens.add({ targets: sub, alpha: 1, duration: 300, delay: 200 });
+    this.tweens.add({ targets: line, alpha: 1, width: 420, duration: 500, delay: 250, ease: 'Cubic.out' });
+    this.tweens.add({ targets: [name, sub, line], alpha: 0, delay: 2300, duration: 500, onComplete: () => { name.destroy(); sub.destroy(); line.destroy(); } });
+  }
+
+  private bigText(s: string, y: number, size: number, color: string, life: number): Phaser.GameObjects.Text {
+    const { width: w } = this.scale;
+    const tx = this.add.text(w / 2, y, s, { fontFamily: FONT_UI, fontSize: size + 'px', color, stroke: '#140d09', strokeThickness: Math.round(size / 5), align: 'center' }).setOrigin(0.5).setScale(0);
+    this.tweens.add({ targets: tx, scale: 1, duration: 380, ease: 'Back.out(2.5)' });
+    this.tweens.add({ targets: tx, alpha: 0, delay: life, duration: 400, onComplete: () => tx.destroy() });
+    return tx;
+  }
+
+  private bossWarn(name: string): void {
+    const { height: h } = this.scale;
+    this.quotaBox.setVisible(false);
+    const a = this.bigText(t('bossIncoming'), h * 0.32, 64, '#ff4a3a', 1900);
+    this.tweens.add({ targets: a, alpha: 0.35, duration: 180, yoyo: true, repeat: 4, delay: 380 });
+    this.bigText(upper(name), h * 0.32 + 70, 34, '#ffd8d0', 1900);
+    this.hurtVig.setAlpha(0);
+    this.tweens.add({ targets: this.hurtVig, alpha: 0.6, duration: 280, yoyo: true, repeat: 3 });
+  }
+
+  private showBoss(name: string): void {
+    this.quotaBox.setVisible(false);
+    this.bossName.setText(upper(name));
+    this.bossBox.setVisible(true).setAlpha(0).setScale(0.6);
+    this.bossFill.scaleX = this.bossFill.getData('sx');
+    this.bossTrailW = this.bossTrail.getData('sx');
+    this.tweens.add({ targets: this.bossBox, alpha: 1, scale: 1, duration: 400, ease: 'Back.out(2)' });
+  }
+
+  private bossDead(): void {
+    const { height: h } = this.scale;
+    this.tweens.add({ targets: this.bossBox, alpha: 0, duration: 400, onComplete: () => this.bossBox.setVisible(false) });
+    this.bigText(t('bossDefeated'), h * 0.3, 64, COLORS.textGold, 2000);
   }
 
   private onHud(s: HudState): void {
@@ -191,6 +295,24 @@ export class UIScene extends Phaser.Scene {
       this.tweens.add({ targets: this.xpFill, scaleX: f, duration: 150, ease: 'Quad.out' });
       this.shown.xp = s.xp;
     }
+    if (s.quota !== this.shownQuota) {
+      this.shownQuota = s.quota;
+      this.tweens.add({ targets: this.quotaFill, scaleX: 0.95 * Math.min(1, s.quota / s.quotaMax), duration: 160 });
+      this.quotaText.setText(`${s.quota} / ${s.quotaMax}`);
+    }
+    if (s.bossFrac >= 0 && this.bossBox.visible) {
+      const f = s.bossFrac;
+      const bx = this.bossFill.getData('sx') as number;
+      this.bossFill.scaleX = bx * f;
+    }
+    if (s.portalAng !== null) {
+      const { width: w, height: h } = this.scale;
+      const cx = w / 2, cy = h / 2;
+      const ux = Math.cos(s.portalAng), uy = Math.sin(s.portalAng);
+      const mx = w / 2 - 70, my = h / 2 - 160;
+      const k = Math.min(mx / Math.abs(ux || 1e-6), my / Math.abs(uy || 1e-6));
+      this.arrow.setVisible(true).setPosition(cx + ux * k, cy + uy * k).setRotation(s.portalAng);
+    } else this.arrow.setVisible(false);
     if (s.level !== this.shown.level) { this.lvlText.setText(String(s.level)); this.shown.level = s.level; }
     // hook cooldown sweep
     const g = this.hookCd;
@@ -210,7 +332,7 @@ export class UIScene extends Phaser.Scene {
     this.shown.ready = ready;
   }
 
-  private flyIcon(x: number, y: number, gold: boolean): void {
+  private flyIcon(x: number, y: number, gold: boolean, amount = 1): void {
     const target = gold ? this.goldIcon : this.lvlBadge;
     const ic = gold ? this.add.image(x, y, 'cast', 'i_coin').setScale(0.5 * 1.1) : this.add.image(x, y, 'orb').setScale(0.6);
     const cx = (x + target.x) / 2 + (Math.random() - 0.5) * 200, cy = Math.min(y, target.y) + 80 + Math.random() * 80;
@@ -226,7 +348,7 @@ export class UIScene extends Phaser.Scene {
         target.setScale(gold ? 0.5 * 1.5 : 1);
         this.tweens.add({ targets: target, scale: (gold ? 0.5 * 1.5 : 1) * 1.35, duration: 70, yoyo: true, ease: 'Quad.out' });
         if (gold) {
-          this.goldShown++;
+          this.goldShown += amount;
           this.goldText.setText(formatNum(this.goldShown));
           this.tweens.add({ targets: this.goldText, scale: 1.25, duration: 70, yoyo: true });
         }

@@ -35,5 +35,10 @@ export const tr = {
   rarity_rare: 'NADİR',
   rarity_epic: 'DESTANSI',
   chooseCard: 'Bir güç seç',
+  bossIncoming: 'BEKÇİ GELİYOR!',
+  bossDefeated: 'BEKÇİ YENİLDİ!',
+  world: 'DÜNYA',
+  gateOpen: 'Kapı açıldı! Kapıya gir',
+  region: 'Bölge',
 };
 export type Strings = typeof tr;

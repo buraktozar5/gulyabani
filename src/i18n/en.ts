@@ -36,4 +36,9 @@ export const en: Strings = {
   rarity_rare: 'RARE',
   rarity_epic: 'EPIC',
   chooseCard: 'Choose a power',
+  bossIncoming: 'THE WARDEN COMES!',
+  bossDefeated: 'WARDEN SLAIN!',
+  world: 'WORLD',
+  gateOpen: 'The gate is open! Enter it',
+  region: 'Region',
 };

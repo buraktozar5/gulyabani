@@ -9,6 +9,9 @@ import { gulyabaniParts } from '../art/gulyabani';
 import { weaponParts } from '../art/weapons';
 import { enemyParts } from '../art/enemies';
 import { itemParts } from '../art/items';
+import { bestiaryParts } from '../art/enemies2';
+import { bossParts } from '../art/bosses';
+import { env2Parts, paintCombatFx, paintGround2, paintPortal } from '../art/env2';
 import { envParts, paintDarkness, paintGroundTile, paintHitStar, paintOrb, paintSwoosh } from '../art/env';
 
 /** Generates every procedural texture (later: SVG -> atlas) behind a progress bar. */
@@ -40,6 +43,10 @@ export class PreloadScene extends Phaser.Scene {
       }),
       () => canvasTexture(this, 'menu-bg', w, h, (ctx) => paintSwampBackdrop(ctx, w, h)),
       () => paintGroundTile(this, 'ground_swamp'),
+      () => paintGround2(this, 'ground_dirt', 'dirt', 7),
+      () => paintGround2(this, 'ground_rock', 'rock', 11),
+      () => paintGround2(this, 'ground_tiles', 'tiles', 13),
+      () => { paintPortal(this); paintCombatFx(this); },
       () => { paintSwoosh(this, 'swoosh'); paintHitStar(this, 'hitstar'); paintDarkness(this, 'darkness'); paintOrb(this, 'orb'); },
       () => hudTextures(this),
       () => buildBitmapFont(this, 'dmgfont', FONT_UI, 56, 6, '0123456789KMBT.+-!/ ABCDEFGHIJKLMNOPQRSTUVWXYZİÜŞĞÖÇ'),
@@ -64,7 +71,7 @@ export class PreloadScene extends Phaser.Scene {
       fill.width = (barW * i) / jobs.length;
       if (i < jobs.length) this.time.delayedCall(0, step);
       else {
-        buildSvgAtlas(this, 'cast', [...gulyabaniParts(), ...weaponParts(), ...enemyParts(), ...itemParts(), ...envParts()]).then(() => {
+        buildSvgAtlas(this, 'cast', [...gulyabaniParts(), ...weaponParts(), ...enemyParts(), ...itemParts(), ...envParts(), ...bestiaryParts(), ...bossParts(), ...env2Parts()]).then(() => {
           fill.width = barW;
           const dbg = new URLSearchParams(location.search).get('debug');
           this.scene.start(dbg === 'rig' ? 'RigDebug' : dbg === 'game' ? 'Game' : 'Menu');

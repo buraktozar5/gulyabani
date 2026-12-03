@@ -31,6 +31,13 @@ export class Hook {
     if (pv) this.head.setOrigin(pv.x, pv.y);
   }
 
+  /** let go of the current target (e.g. bosses are too heavy to pull) */
+  release(): void {
+    if (this.target) this.target.hooked = false;
+    this.target = null;
+    if (this.state !== 'idle') this.state = 'retract';
+  }
+
   get ready(): boolean { return this.state === 'idle' && this.cd <= 0; }
 
   fire(ox: number, oy: number, angle: number, target: Enemy | null, cooldownMs: number = BALANCE.hook.cooldownMs): void {
