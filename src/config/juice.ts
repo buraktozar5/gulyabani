@@ -2,17 +2,25 @@
  * GAME FEEL / JUICE settings — every "feel" number lives here so it can be tuned in one place.
  */
 export const JUICE = {
+  /**
+   * Local hit-stop: only the struck enemies freeze (with a jitter) and the weapon swing pauses
+   * for a moment. Player movement and the camera NEVER stop, so it reads as impact, not lag.
+   * globalMs > 0 would freeze the whole world (felt like stutter on phones — keep 0).
+   */
   hitStop: {
-    normalMs: 45,
-    critMs: 70,
-    bossMs: 85,
-    devourMs: 120,
+    enemyNormalMs: 80,
+    enemyCritMs: 120,
+    swingNormalMs: 30,
+    swingCritMs: 50,
+    devourSwingMs: 70,
+    bossMs: 60,
+    globalMs: 0,
   },
   shake: {
     // [durationMs, intensity] — intensity is a fraction of the camera size
-    small: [90, 0.004] as [number, number],
-    crit: [140, 0.009] as [number, number],
-    devour: [220, 0.014] as [number, number],
+    small: [70, 0.0022] as [number, number],
+    crit: [120, 0.0055] as [number, number],
+    devour: [200, 0.01] as [number, number],
     boss: [260, 0.018] as [number, number],
     playerHit: [160, 0.01] as [number, number],
   },

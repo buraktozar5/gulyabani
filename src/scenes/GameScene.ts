@@ -14,6 +14,7 @@ import { Hook } from '../systems/Hook';
 import { Pickups } from '../systems/Pickups';
 import { WEAPONS } from '../art/weapons';
 import { ART_RES } from '../art/atlas';
+import { rollCards, type CardDef } from '../config/cards';
 
 export interface HudState {
   hp: number; maxHp: number; xp: number; need: number; level: number; hookCd: number; hookMax: number; gold: number;
@@ -23,6 +24,9 @@ export class GameScene extends Phaser.Scene {
   player!: Player;
   fx!: Fx;
   hook!: Hook;
+  hook2!: Hook;
+  private pendingLevels = 0;
+  private goldFrac = 0;
   pickups!: Pickups;
   enemies: Enemy[] = [];
   bounds!: Phaser.Geom.Rectangle;
@@ -64,13 +68,13 @@ export class GameScene extends Phaser.Scene {
 
     for (let i = 0; i < BALANCE.world.maxEnemies; i++) this.enemies.push(new Enemy(this));
     this.hook = new Hook(this);
-    this.hook.onCatch = (e) => {
-      Sfx.play('hookHit');
-      this.fx.hitStar(e.x, e.y - 30, false);
-      e.flashT = 90;
-      haptic(15);
-    };
-    this.hook.onArrive = (e) => this.onHookArrive(e);
+    this.hook2 = new Hook(this);
+    for (const h of [this.hook, this.hook2]) {
+      h.onCatch = (e) => this.onHookCatch(e);
+      h.onArrive = (e) => this.onHookArrive(e);
+    }
+    this.pendingLevels = 0;
+    this.goldFrac = 0;
     this.pickups = new Pickups(this);
     this.pickups.onCollect = (k, v, x, y) => this.onCollect(k, v, x, y);
 
@@ -181,6 +185,7 @@ export class GameScene extends Phaser.Scene {
       return;
     }
     this.tweens.timeScale = 1;
+    if (this.player.stats.regen > 0 && !this.player.dead) this.player.hp = Math.min(this.player.maxHp, this.player.hp + this.player.stats.regen * Math.min(delta, 50) / 1000);
     const dt = Math.min(delta, 50) / 1000;
     const ms = dt * 1000;
     this.runTime += dt;
@@ -191,7 +196,9 @@ export class GameScene extends Phaser.Scene {
     p.update(dt, this.bounds);
     if (!p.dead) this.autoAttack();
     this.updateEnemies(dt, ms);
-    this.hook.update(dt, ...this.handPos());
+    const hp = this.handPos();
+    this.hook.update(dt, hp[0], hp[1]);
+    this.hook2.update(dt, hp[0], hp[1]);
     this.pickups.update(dt, p.x, p.y);
 
     this.spawnT -= ms;
@@ -253,9 +260,9 @@ export class GameScene extends Phaser.Scene {
   private autoAttack(): void {
     const p = this.player;
     if (p.busy || p.attackCd > 0) return;
-    const target = this.nearestEnemy(BALANCE.player.attackRange);
+    const target = this.nearestEnemy(BALANCE.player.attackRange * p.stats.rangeMul);
     if (!target) return;
-    p.attackCd = BALANCE.player.attackIntervalMs;
+    p.attackCd = BALANCE.player.attackIntervalMs / p.stats.atkSpdMul;
     const ang = Math.atan2(target.y - p.y, target.x - p.x);
     const mirrored = p.combo % 2 === 1;
     p.startAttack(ang, () => this.strike(ang, mirrored));
@@ -264,10 +271,10 @@ export class GameScene extends Phaser.Scene {
   private strike(ang: number, mirrored: boolean): void {
     const p = this.player;
     const w = WEAPONS[this.weaponIdx];
-    const R = BALANCE.player.attackRange;
+    const R = BALANCE.player.attackRange * p.stats.rangeMul;
     this.fx.swoosh(p.x + Math.cos(ang) * 10, p.y - 45 + Math.sin(ang) * 10, ang, R * 0.95, w.trail, w.trailAlpha, mirrored, w.glow);
     Sfx.play('swing');
-    const half = Phaser.Math.DegToRad(BALANCE.player.attackArcDeg / 2);
+    const half = Phaser.Math.DegToRad(Math.min(360, BALANCE.player.attackArcDeg + p.stats.arcBonus) / 2);
     let anyHit = false, anyCrit = false;
     for (const e of this.enemies) {
       if (!e.alive || e.devouring || e.hooked) continue;
@@ -276,13 +283,14 @@ export class GameScene extends Phaser.Scene {
       if (d > R + e.def.radius) continue;
       const da = Math.abs(Phaser.Math.Angle.Wrap(Math.atan2(dy, dx) - ang));
       if (d > e.def.radius + 20 && da > half) continue;
-      const crit = Math.random() < BALANCE.player.critChance;
-      const dmg = Math.round(p.damage * (crit ? BALANCE.player.critMult : 1) * (0.9 + Math.random() * 0.2));
+      const crit = Math.random() < p.stats.critChance;
+      const dmg = Math.round(p.damage * p.stats.dmgMul * (crit ? p.stats.critMult : 1) * (0.9 + Math.random() * 0.2));
       this.hitEnemy(e, dmg, crit, dx / (d || 1), dy / (d || 1));
       anyHit = true; anyCrit ||= crit;
     }
     if (anyHit) {
-      this.fx.hitStop(anyCrit ? JUICE.hitStop.critMs : JUICE.hitStop.normalMs);
+      p.swingPause = anyCrit ? JUICE.hitStop.swingCritMs : JUICE.hitStop.swingNormalMs;
+      if (JUICE.hitStop.globalMs > 0) this.fx.hitStop(JUICE.hitStop.globalMs);
       this.fx.shake(anyCrit ? 'crit' : 'small');
       haptic(anyCrit ? 25 : JUICE.haptics.hitMs);
       Sfx.play(anyCrit ? 'crit' : 'hit');
@@ -291,6 +299,9 @@ export class GameScene extends Phaser.Scene {
 
   private hitEnemy(e: Enemy, dmg: number, crit: boolean, dx: number, dy: number, force?: number): void {
     e.hit(dmg, dx, dy, force ?? (crit ? JUICE.knockback.crit : JUICE.knockback.normal));
+    e.freezeT = crit ? JUICE.hitStop.enemyCritMs : JUICE.hitStop.enemyNormalMs;
+    const ls = this.player.stats.lifesteal;
+    if (ls > 0 && !this.player.dead) this.player.hp = Math.min(this.player.maxHp, this.player.hp + dmg * ls);
     const hy = e.y - 40 * e.def.scale;
     this.fx.hitStar(e.x - dx * 10, hy, crit);
     this.fx.number(e.x, hy - 30, dmg, crit ? 'crit' : 'normal');
@@ -327,7 +338,9 @@ export class GameScene extends Phaser.Scene {
     const list = this.enemies;
     for (const e of list) {
       if (!e.alive || e.devouring) continue;
-      e.flashT -= ms; e.stunT -= ms; e.attackT -= ms;
+      e.flashT -= ms;
+      if (e.freezeT > 0) { e.freezeT -= ms; e.sync(); continue; }
+      e.stunT -= ms; e.attackT -= ms;
       // relax squash & stretch
       const rk = Math.min(1, dt * 12);
       e.sqx += (1 - e.sqx) * rk; e.sqy += (1 - e.sqy) * rk;
@@ -385,7 +398,7 @@ export class GameScene extends Phaser.Scene {
     const n = list.length;
     for (let i = 0; i < n; i++) {
       const a = list[i];
-      if (!a.alive || a.devouring || a.hooked) continue;
+      if (!a.alive || a.devouring || a.hooked || a.freezeT > 0) continue;
       for (let j = i + 1; j < n; j++) {
         const b = list[j];
         if (!b.alive || b.devouring || b.hooked) continue;
@@ -427,6 +440,21 @@ export class GameScene extends Phaser.Scene {
     haptic(JUICE.haptics.hurtMs, true);
     Sfx.play('hurt');
     Bus.emit('player-hurt');
+    if (p.stats.thorns > 0 && from.alive) {
+      const dx2 = from.x - p.x, dy2 = from.y - p.y, d2 = Math.hypot(dx2, dy2) || 1;
+      this.hitEnemy(from, Math.round(p.damage * p.stats.dmgMul * 2 * p.stats.thorns), false, dx2 / d2, dy2 / d2);
+    }
+    if (p.hp <= 0 && p.stats.revives > 0) {
+      p.stats.revives--;
+      p.hp = Math.round(p.maxHp * 0.5);
+      p.iFrames = 2200;
+      this.fx.lightPillar(p.x, p.y);
+      this.fx.shake('devour');
+      this.fx.number(p.x, p.y - 170, t('revived'), 'devour');
+      Sfx.play('levelup');
+      this.blast(p.x, p.y, 260, p.damage * 3);
+      return;
+    }
     if (p.hp <= 0) {
       p.hp = 0;
       p.startDeath(() => this.gameOver());
@@ -440,6 +468,8 @@ export class GameScene extends Phaser.Scene {
     const p = this.player;
     if (!this.hook.ready || p.dead || (p.action && p.action.kind === 'devour')) return;
     const target = this.nearestEnemy(BALANCE.hook.range);
+    const target2 = p.stats.hooks > 1 && target ? this.nearestEnemy(BALANCE.hook.range, (e) => e !== target) : null;
+    const cd = BALANCE.hook.cooldownMs * p.stats.hookCdMul;
     let ang: number;
     if (target) ang = Math.atan2(target.y - p.y, target.x - p.x);
     else if (Pad.active && (Pad.x || Pad.y)) ang = Math.atan2(Pad.y, Pad.x);
@@ -447,20 +477,47 @@ export class GameScene extends Phaser.Scene {
     p.action = null;
     p.startHook(ang, () => {
       const [hx, hy] = this.handPos();
-      this.hook.fire(hx, hy, ang, target);
+      this.hook.fire(hx, hy, ang, target, cd);
+      if (p.stats.hooks > 1 && this.hook2.state === 'idle') {
+        const a2 = target2 ? Math.atan2(target2.y - p.y, target2.x - p.x) : ang + 0.6;
+        this.hook2.fire(hx, hy, a2, target2, cd);
+      }
       Sfx.play('hookThrow');
     });
   }
 
+  private onHookCatch(e: Enemy): void {
+    Sfx.play('hookHit');
+    this.fx.hitStar(e.x, e.y - 30, false);
+    e.flashT = 90;
+    haptic(15);
+    const p = this.player;
+    if (p.stats.chainDmg) {
+      // barbed chain: damage everything along the segment player -> target
+      const ax = p.x, ay = p.y, bx = e.x, by = e.y;
+      const L2 = (bx - ax) ** 2 + (by - ay) ** 2 || 1;
+      for (const o of this.enemies) {
+        if (!o.alive || o === e || o.devouring || o.hooked) continue;
+        const tt = Phaser.Math.Clamp(((o.x - ax) * (bx - ax) + (o.y - ay) * (by - ay)) / L2, 0, 1);
+        const qx = ax + (bx - ax) * tt, qy = ay + (by - ay) * tt;
+        if ((o.x - qx) ** 2 + (o.y - qy) ** 2 < (o.def.radius + 30) ** 2) {
+          const dx = o.x - qx, dy = o.y - qy, d = Math.hypot(dx, dy) || 1;
+          this.hitEnemy(o, Math.round(p.damage * p.stats.dmgMul), false, dx / d, dy / d);
+        }
+      }
+    }
+  }
+
   private onHookArrive(e: Enemy): void {
     const p = this.player;
-    if (e.frac <= BALANCE.hook.devourThreshold) {
+    const busy = p.action?.kind === 'devour';
+    if (!busy && e.frac <= BALANCE.hook.devourThreshold + p.stats.devourBonus) {
       this.devour(e);
     } else {
       const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1;
-      this.hitEnemy(e, BALANCE.player.hookDamage + Math.round(p.damage * 0.5), false, dx / d, dy / d, 120);
+      const hd = (BALANCE.player.hookDamage + Math.round(p.damage * p.stats.dmgMul * 0.5)) * (p.stats.chainDmg ? 2 : 1);
+      this.hitEnemy(e, hd, false, dx / d, dy / d, 120);
       e.stunT = 700;
-      this.fx.hitStop(JUICE.hitStop.normalMs);
       this.fx.shake('small');
       Sfx.play('hit');
     }
@@ -477,7 +534,8 @@ export class GameScene extends Phaser.Scene {
       // GULP
       e.kill();
       this.kills++;
-      this.fx.hitStop(JUICE.hitStop.devourMs);
+      p.swingPause = JUICE.hitStop.devourSwingMs;
+      if (p.stats.devourBlast) this.blast(p.x + p.rig.facing * 30, p.y - 20, 210, p.damage * p.stats.dmgMul * 2.5);
       this.fx.shake('devour');
       haptic(JUICE.haptics.devourMs, true);
       Sfx.play('gulp');
@@ -518,7 +576,10 @@ export class GameScene extends Phaser.Scene {
     const cam = this.cameras.main;
     const sx = (x - cam.worldView.x) * cam.zoom, sy = (y - cam.worldView.y) * cam.zoom;
     if (kind === 'gold') {
-      this.gold += value;
+      this.goldFrac += value * p.stats.goldMul;
+      const add = Math.floor(this.goldFrac);
+      this.goldFrac -= add;
+      this.gold += add;
       Sfx.play('coin');
       this.fx.glints.explode(4, x, y - 40);
       Bus.emit('gold-fly', sx, sy - 40);
@@ -544,9 +605,9 @@ export class GameScene extends Phaser.Scene {
     const p = this.player;
     const from = p.level;
     p.level++;
-    p.damage += 3;
-    p.maxHp += 10;
-    p.hp = Math.min(p.maxHp, p.hp + 25);
+    p.damage += 2;
+    p.maxHp += 6;
+    p.hp = Math.min(p.maxHp, p.hp + 20);
     const g = { v: from };
     this.tweens.add({ targets: g, v: p.level, duration: 500, ease: 'Back.out(3)', onUpdate: () => p.rig.setGrowth(g.v) });
     this.fx.lightPillar(p.x, p.y);
@@ -554,6 +615,50 @@ export class GameScene extends Phaser.Scene {
     haptic(40, true);
     Sfx.play('levelup');
     Bus.emit('levelup', p.level);
+    this.pendingLevels++;
+    if (this.pendingLevels === 1) this.time.delayedCall(450, () => this.openCards());
+  }
+
+  /** Pause the hunt and show 3 power cards. */
+  private openCards(): void {
+    if (this.pendingLevels <= 0 || this.player.dead) { this.pendingLevels = 0; return; }
+    const p = this.player;
+    const cards = rollCards(p.taken, p.level);
+    Pad.x = Pad.y = 0;
+    this.scene.pause();
+    this.scene.pause('UI');
+    this.scene.launch('LevelUp', { cards, level: p.level, onPick: (c: CardDef) => this.applyCard(c) });
+    this.scene.bringToTop('LevelUp');
+  }
+
+  private applyCard(c: CardDef): void {
+    const p = this.player;
+    const oldMul = p.stats.hpMul;
+    c.apply(p.stats);
+    p.taken[c.id] = (p.taken[c.id] ?? 0) + 1;
+    if (p.stats.hpMul !== oldMul) {
+      const add = Math.round(p.maxHp * (p.stats.hpMul / oldMul - 1));
+      p.maxHp += add; p.hp += add;
+    }
+    this.pickups.magnetRadius = BALANCE.pickups.magnetRadius * p.stats.magnetMul;
+    this.pendingLevels--;
+    this.scene.resume('UI');
+    this.scene.resume();
+    if (this.pendingLevels > 0) this.time.delayedCall(250, () => this.openCards());
+  }
+
+  /** Radial explosion (toxic burp, revive). */
+  private blast(x: number, y: number, radius: number, dmg: number): void {
+    this.fx.glowFlash(x, y, 0x7dff6a, radius / 40, 450);
+    this.fx.burst.explode(40, x, y);
+    this.fx.gooBig.explode(20, x, y);
+    this.fx.splat(x, y + 20, 0x5aff4a, 2.2);
+    this.fx.shake('crit');
+    for (const e of this.enemies) {
+      if (!e.alive || e.devouring || e.hooked) continue;
+      const dx = e.x - x, dy = e.y - y, d = Math.hypot(dx, dy) || 1;
+      if (d < radius + e.def.radius) this.hitEnemy(e, Math.round(dmg), false, dx / d, dy / d, 420);
+    }
   }
 
   private gameOver(): void {

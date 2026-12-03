@@ -136,6 +136,12 @@ export class UIScene extends Phaser.Scene {
     this.input.on('pointerup', release);
     this.input.on('pointerupoutside', release);
 
+    this.events.on(Phaser.Scenes.Events.RESUME, () => {
+      this.joyId = -1;
+      Pad.x = Pad.y = 0; Pad.active = false;
+      this.joyBase.setAlpha(0); this.joyKnob.setAlpha(0);
+    });
+
     // keyboard for desktop testing
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE') as Record<string, Phaser.Input.Keyboard.Key>;
     this.keys.SPACE.on('down', () => { Pad.hookPressed = true; });

@@ -1,6 +1,7 @@
 import Phaser from 'phaser';
 import { BALANCE } from '../config/balance';
 import { Pad } from '../core/bus';
+import { baseStats, type Stats } from '../config/cards';
 import { PlayerRig, REST, POSES, lerpPose, type Pose } from './PlayerRig';
 
 type Ease = (t: number) => number;
@@ -36,6 +37,10 @@ export class Player {
   dead = false;
   action: Action | null = null;
   aimAngle = 0;
+  stats: Stats = baseStats();
+  taken: Record<string, number> = {};
+  /** local hit-stop: the action timeline (weapon swing) pauses, movement keeps going */
+  swingPause = 0;
   private t = 0;
   private walkPhase = 0;
   private walkAmt = 0;
@@ -125,7 +130,7 @@ export class Player {
 
     // movement with acceleration smoothing
     const mul = this.action ? this.action.moveMul : 1;
-    const sp = BALANCE.player.moveSpeed * mul * (this.dead ? 0 : 1);
+    const sp = BALANCE.player.moveSpeed * this.stats.speedMul * mul * (this.dead ? 0 : 1);
     const tx = Pad.x * sp, ty = Pad.y * sp;
     const k = 1 - Math.exp(-BALANCE.player.accel * dt);
     this.vx += (tx - this.vx) * k;
@@ -183,7 +188,8 @@ export class Player {
     // action overlay
     const a = this.action;
     if (a) {
-      a.t += dt * 1000;
+      if (this.swingPause > 0) this.swingPause -= dt * 1000;
+      else a.t += dt * 1000;
       for (const ev of a.events) if (!ev.done && a.t >= ev.at) { ev.done = true; ev.fn(); }
       if (a.t >= a.total && a.kind !== 'death') {
         this.action = null;

@@ -21,6 +21,8 @@ export class Enemy {
   windT = 0;
   flashT = 0;
   stunT = 0;
+  /** local hit-stop: frozen in place with a jitter */
+  freezeT = 0;
   hooked = false;
   devouring = false;
   sqx = 1; sqy = 1;
@@ -40,7 +42,7 @@ export class Enemy {
     this.vx = this.vy = this.kx = this.ky = 0;
     this.maxHp = this.hp = Math.round(def.hp * hpMult);
     this.attackT = Math.random() * def.cooldownMs;
-    this.windT = 0; this.flashT = 0; this.stunT = 0;
+    this.windT = 0; this.flashT = 0; this.stunT = 0; this.freezeT = 0;
     this.hooked = false; this.devouring = false;
     this.hopZ = 0; this.hopVz = 0; this.hopT = Math.random() * 600;
     this.sprite.setFrame(def.frame);
@@ -79,7 +81,8 @@ export class Enemy {
     const bob = this.def.behavior === 'walker' ? Math.abs(Math.sin(this.bobT * 7)) * 4 : 0;
     const lean = this.def.behavior === 'walker' ? Math.sin(this.bobT * 7) * 5 : 0;
     const wind = this.windT > 0 ? 1 : 0;
-    this.sprite.setPosition(this.x, this.y - this.hopZ - bob);
+    const jit = this.freezeT > 0 ? (Math.random() - 0.5) * 7 : 0;
+    this.sprite.setPosition(this.x + jit, this.y - this.hopZ - bob);
     this.sprite.setScale(s * this.sqx * this.facing * (1 + wind * 0.08), s * this.sqy * (1 - wind * 0.06));
     this.sprite.setAngle(lean + (this.windT > 0 ? -10 * this.facing : 0));
     this.sprite.setDepth(DEPTH.world + this.y);

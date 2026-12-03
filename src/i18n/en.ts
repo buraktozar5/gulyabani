@@ -31,5 +31,9 @@ export const en: Strings = {
   paused: 'PAUSED',
   resume: 'RESUME',
   weaponTest: 'Weapon (test)',
+  revived: 'REVIVED!',
+  rarity_common: 'COMMON',
+  rarity_rare: 'RARE',
+  rarity_epic: 'EPIC',
   chooseCard: 'Choose a power',
 };

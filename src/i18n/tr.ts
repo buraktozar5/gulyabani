@@ -30,6 +30,10 @@ export const tr = {
   paused: 'DURAKLADI',
   resume: 'DEVAM',
   weaponTest: 'Silah (test)',
+  revived: 'DİRİLDİ!',
+  rarity_common: 'SIRADAN',
+  rarity_rare: 'NADİR',
+  rarity_epic: 'DESTANSI',
   chooseCard: 'Bir güç seç',
 };
 export type Strings = typeof tr;

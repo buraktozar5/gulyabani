@@ -41,6 +41,11 @@ export class PreloadScene extends Phaser.Scene {
       () => paintGroundTile(this, 'ground_swamp'),
       () => { paintSwoosh(this, 'swoosh'); paintHitStar(this, 'hitstar'); paintDarkness(this, 'darkness'); paintOrb(this, 'orb'); },
       () => hudTextures(this),
+      () => {
+        cardTexture(this, 'card-common', '#5a5446', '#2a2620', '#cfc6ae');
+        cardTexture(this, 'card-rare', '#2a5a8a', '#10243a', '#7fd0ff');
+        cardTexture(this, 'card-epic', '#6a2a9a', '#26103a', '#e0a0ff');
+      },
       () => canvasTexture(this, 'gear', 64, 64, (ctx) => {
         ctx.translate(32, 32);
         ctx.fillStyle = '#e8dcc0';
@@ -135,5 +140,30 @@ function hudTextures(scene: Phaser.Scene): void {
   canvasTexture(scene, 'pause-icon', 40, 44, (ctx) => {
     ctx.fillStyle = '#e8dcc0'; ctx.strokeStyle = '#0b0f0c'; ctx.lineWidth = 4;
     for (const x of [6, 24]) { roundRectPath(ctx, x, 4, 11, 36, 3); ctx.stroke(); ctx.fill(); }
+  });
+}
+
+function cardTexture(scene: Phaser.Scene, key: string, top: string, bottom: string, edge: string): void {
+  canvasTexture(scene, key, 214, 330, (ctx, w, h) => {
+    roundRectPath(ctx, 0, 0, w, h, 22); ctx.fillStyle = '#080a08'; ctx.fill();
+    const g = ctx.createLinearGradient(0, 0, 0, h);
+    g.addColorStop(0, top); g.addColorStop(1, bottom);
+    roundRectPath(ctx, 6, 6, w - 12, h - 12, 18); ctx.fillStyle = g; ctx.fill();
+    ctx.lineWidth = 4; ctx.strokeStyle = edge; ctx.stroke();
+    // ribbon
+    ctx.fillStyle = 'rgba(0,0,0,0.45)';
+    roundRectPath(ctx, 30, 13, w - 60, 30, 10); ctx.fill();
+    // icon socket
+    const r = ctx.createRadialGradient(w / 2, 107, 10, w / 2, 107, 64);
+    r.addColorStop(0, 'rgba(255,255,255,0.18)'); r.addColorStop(1, 'rgba(0,0,0,0.35)');
+    ctx.fillStyle = r; ctx.beginPath(); ctx.arc(w / 2, 107, 62, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = edge; ctx.globalAlpha = 0.6; ctx.stroke(); ctx.globalAlpha = 1;
+    // description panel
+    ctx.fillStyle = 'rgba(0,0,0,0.35)';
+    roundRectPath(ctx, 16, 210, w - 32, 104, 12); ctx.fill();
+    // gloss
+    const gl = ctx.createLinearGradient(0, 6, 0, 120);
+    gl.addColorStop(0, 'rgba(255,255,255,0.22)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+    roundRectPath(ctx, 10, 8, w - 20, 110, 16); ctx.fillStyle = gl; ctx.fill();
   });
 }

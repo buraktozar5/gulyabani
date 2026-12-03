@@ -33,7 +33,7 @@ export class Hook {
 
   get ready(): boolean { return this.state === 'idle' && this.cd <= 0; }
 
-  fire(ox: number, oy: number, angle: number, target: Enemy | null): void {
+  fire(ox: number, oy: number, angle: number, target: Enemy | null, cooldownMs: number = BALANCE.hook.cooldownMs): void {
     this.state = 'fly';
     this.ox = ox; this.oy = oy;
     this.hx = ox; this.hy = oy;
@@ -41,7 +41,7 @@ export class Hook {
     this.traveled = 0;
     this.t = 0;
     this.target = target;
-    this.cd = BALANCE.hook.cooldownMs;
+    this.cd = cooldownMs;
     this.head.setVisible(true);
   }
 

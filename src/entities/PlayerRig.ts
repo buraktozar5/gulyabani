@@ -151,8 +151,8 @@ export class PlayerRig {
 
   /** Grow the monster: overall size, horn length, eye intensity. */
   setGrowth(level: number): void {
-    const g = Math.min(1 + (level - 1) * 0.035, 1.55);
-    this.root.setScale(0.82 * g);
+    const g = Math.min(1 + (level - 1) * 0.03, 1.45);
+    this.root.setScale(0.68 * g);
     const h = Math.min(0.62 + (level - 1) * 0.045, 1.05);
     this.hornN.setScale(0.5 * h);
     this.hornF.setScale(0.5 * h * 0.85);
