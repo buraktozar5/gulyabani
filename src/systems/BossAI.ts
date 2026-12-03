@@ -3,12 +3,16 @@ import type { BossDef, BossPattern } from '../config/balance';
 import type { Enemy } from '../entities/Enemy';
 import type { Arena } from './Arena';
 import { Sfx } from '../core/sfx';
+import { BALANCE } from '../config/balance';
+
+export interface BossTune { tele: number; cd: number; count: number; proj: number }
 
 interface BossState {
   cd: number;
   busy: boolean;
   queue: BossPattern[];
   phase2: boolean;
+  tune?: BossTune;
   // jump
   jx?: number; jy?: number; jfx?: number; jfy?: number; jt?: number; jdur?: number;
   // charge
@@ -26,6 +30,7 @@ export function updateBoss(A: Arena, b: Enemy, dt: number, ms: number): void {
   const p = A.player;
   if (!b.ai) b.ai = { cd: 1600, busy: false, queue: [], phase2: false } as BossState;
   const s = b.ai as BossState;
+  if (!s.tune) s.tune = BALANCE.world.bossTune[0];
   const dx = p.x - b.x, dy = p.y - b.y;
   const d = Math.hypot(dx, dy) || 1;
   b.bobT += dt;
@@ -59,7 +64,7 @@ export function updateBoss(A: Arena, b: Enemy, dt: number, ms: number): void {
     if (!s.chit && d < def.radius + 50) { s.chit = true; A.hurtPlayer(Math.round(def.damage * b.dmgMult), b.x, b.y, b); }
     const out = b.x < A.bounds.left || b.x > A.bounds.right || b.y < A.bounds.top || b.y > A.bounds.bottom;
     if (s.ct <= 0 || out) {
-      s.ct = undefined; s.busy = false; s.cd = 700;
+      s.ct = undefined; s.busy = false; s.cd = 700 * s.tune.cd;
       b.x = Phaser.Math.Clamp(b.x, A.bounds.left, A.bounds.right); b.y = Phaser.Math.Clamp(b.y, A.bounds.top, A.bounds.bottom);
       A.fx.shake('crit');
     }
@@ -68,17 +73,17 @@ export function updateBoss(A: Arena, b: Enemy, dt: number, ms: number): void {
   if (s.st !== undefined) {
     s.st -= ms;
     s.sacc! += ms;
-    const every = s.phase2 ? 70 : 100;
+    const every = (s.phase2 ? 70 : 100) / s.tune.count;
     while (s.sacc! >= every) {
       s.sacc! -= every;
       s.sa! += 0.33;
-      for (let k = 0; k < 4; k++) A.proj.fire(b.x, b.y - 110, s.sa! + (k * Math.PI) / 2, 240, Math.round(def.damage * 0.6 * b.dmgMult), def.color, { life: 4, size: 1.1 });
+      for (let k = 0; k < 4; k++) A.proj.fire(b.x, b.y - 110, s.sa! + (k * Math.PI) / 2, 240 * s.tune.proj, Math.round(def.damage * 0.6 * b.dmgMult), def.color, { life: 4, size: 1.1 });
     }
-    if (s.st <= 0) { s.st = undefined; s.busy = false; s.cd = 900; }
+    if (s.st <= 0) { s.st = undefined; s.busy = false; s.cd = 900 * s.tune.cd; }
     return;
   }
 
-  // ---- idle: approach and contact damage
+  // ---- idle: approach (no contact damage: only telegraphed attacks hurt)
   if (!s.busy) {
     if (Math.abs(dx) > 10) b.facing = dx > 0 ? 1 : -1;
     if (d > def.radius + 70) { b.x += (dx / d) * def.speed * speedMul * dt; b.y += (dy / d) * def.speed * speedMul * dt; }
@@ -88,7 +93,6 @@ export function updateBoss(A: Arena, b: Enemy, dt: number, ms: number): void {
       start(A, b, s, s.queue.shift()!);
     }
   }
-  if (d < def.radius + 30 && b.hopZ <= 0) A.hurtPlayer(Math.round(def.damage * 0.6 * b.dmgMult), b.x, b.y, b);
 }
 
 function impact(A: Arena, b: Enemy, x: number, y: number, r: number, dmg: number): void {
@@ -101,15 +105,17 @@ function impact(A: Arena, b: Enemy, x: number, y: number, r: number, dmg: number
   const p = A.player;
   if (Math.hypot(p.x - x, (p.y - y) / 0.62) < r + 20) A.hurtPlayer(Math.round(dmg * b.dmgMult), x, y, b);
   (b.ai as BossState).busy = false;
-  (b.ai as BossState).cd = (b.ai as BossState).phase2 ? 600 : 1000;
+  (b.ai as BossState).cd = ((b.ai as BossState).phase2 ? 600 : 1000) * ((b.ai as BossState).tune?.cd ?? 1);
 }
 
 function start(A: Arena, b: Enemy, s: BossState, pat: BossPattern): void {
   const def = b.def as BossDef;
   const p = A.player;
   s.busy = true;
-  const fast = s.phase2 ? 0.8 : 1;
-  const done = (cd: number) => { s.busy = false; s.cd = cd; };
+  const T = s.tune!;
+  const fast = (s.phase2 ? 0.85 : 1) * T.tele;
+  const cnt = (n: number, min = 1) => Math.max(min, Math.round(n * T.count));
+  const done = (cd: number) => { s.busy = false; s.cd = cd * T.cd; };
   b.windT = 0;
   switch (pat) {
     case 'jump': {
@@ -133,7 +139,7 @@ function start(A: Arena, b: Enemy, s: BossState, pat: BossPattern): void {
       break;
     }
     case 'rain': {
-      const n = s.phase2 ? 12 : 8;
+      const n = cnt(s.phase2 ? 12 : 8, 3);
       for (let i = 0; i < n; i++) {
         const rx = i === 0 ? p.x : p.x + (Math.random() - 0.5) * 520;
         const ry = i === 0 ? p.y : p.y + (Math.random() - 0.5) * 700;
@@ -153,11 +159,11 @@ function start(A: Arena, b: Enemy, s: BossState, pat: BossPattern): void {
     case 'ring': {
       b.windT = 500;
       A.fx.glowFlash(b.x, b.y - 110, def.color, 3, 500);
-      const waves = s.phase2 ? 3 : 2;
+      const waves = T.count < 0.7 ? (s.phase2 ? 2 : 1) : s.phase2 ? 3 : 2;
       for (let w = 0; w < waves; w++) {
         A.sc.time.delayedCall(500 + w * 450, () => {
-          const n = 18, off = w * 0.17;
-          for (let i = 0; i < n; i++) A.proj.fire(b.x, b.y - 100, off + (i / n) * Math.PI * 2, 300, Math.round(def.damage * 0.6 * b.dmgMult), def.color, { life: 3.5, size: 1.2 });
+          const n = cnt(18, 10), off = w * 0.17;
+          for (let i = 0; i < n; i++) A.proj.fire(b.x, b.y - 100, off + (i / n) * Math.PI * 2, 300 * T.proj, Math.round(def.damage * 0.6 * b.dmgMult), def.color, { life: 3.5, size: 1.2 });
           b.sqx = 1.2; b.sqy = 0.85;
           Sfx.play('hookThrow');
         });
@@ -170,7 +176,7 @@ function start(A: Arena, b: Enemy, s: BossState, pat: BossPattern): void {
       break;
     }
     case 'summon': {
-      const n = s.phase2 ? 6 : 4;
+      const n = cnt(s.phase2 ? 6 : 4, 2);
       for (let i = 0; i < n; i++) {
         const a = (i / n) * Math.PI * 2;
         const sx = b.x + Math.cos(a) * 170, sy = b.y + Math.sin(a) * 120;

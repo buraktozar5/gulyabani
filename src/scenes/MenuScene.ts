@@ -91,6 +91,11 @@ export class MenuScene extends Phaser.Scene {
     const bar = currencyBar(this, safe.left + 50, safe.top + 70);
     bar.refresh(Save.data.gold, Save.data.gems);
 
+    // shop
+    const shop = makeButton(this, w - safe.right - 190, safe.top + 70, '', { texture: 'btn-round', onClick: () => this.overlay('Shop', {}) });
+    shop.add(this.add.image(0, -6, 'gem').setScale(0.95));
+    shop.add(this.add.text(0, 56, t('shop'), { fontFamily: FONT_UI, fontSize: '18px', color: '#7ff0e0', stroke: '#000', strokeThickness: 4 }).setOrigin(0.5));
+
     // daily chest button with a notification dot
     const pend = Meta.pending();
     const chest = makeButton(this, safe.left + 80, by - 10, '', { texture: 'btn-round', onClick: () => this.overlay('Daily', {}) });

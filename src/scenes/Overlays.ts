@@ -8,6 +8,7 @@ import { Meta } from '../core/meta';
 import { Ads } from '../core/ads';
 import { Save } from '../core/save';
 import { DAILY_REWARDS, type Reward } from '../config/meta';
+import { Iap } from '../core/iap';
 
 /** Dim + panel that pops in. Returns the panel container (children use panel-local coords). */
 function overlayBase(scene: Phaser.Scene, ph: number): Phaser.GameObjects.Container {
@@ -161,5 +162,59 @@ export class ReviveScene extends Phaser.Scene {
       finish(await Ads.rewarded());
     } }));
     panel.add(makeButton(this, 0, 215, t('noThanks'), { texture: 'btn-dark', fontSize: 32, onClick: () => { if (!busy) finish(false); } }));
+  }
+}
+
+// ====================================================================== SHOP (in-app purchases)
+export class ShopScene extends Phaser.Scene {
+  private onClose?: () => void;
+  constructor() { super('Shop'); }
+  init(d: { onClose?: () => void }): void { this.onClose = d.onClose; }
+
+  create(): void {
+    const { height: h } = this.scale;
+    const ph = Math.min(h - 120, 1180);
+    const panel = overlayBase(this, ph);
+    const top = -ph / 2;
+    panel.add(uiText(this, 0, top + 60, t('shop'), 54, COLORS.textGold));
+    const list = Iap.visible();
+    const rowH = Math.min(170, (ph - 300) / list.length);
+    let busy = false;
+    list.forEach((p, i) => {
+      const y = top + 150 + i * rowH + rowH / 2 - 10;
+      const starter = p.id === 'starter_pack';
+      const bg = this.add.image(0, y, 'row').setDisplaySize(580, rowH - 14);
+      if (starter) bg.setTint(0xffe0a0);
+      panel.add(bg);
+      const icon = p.removeAds && !p.gems ? this.add.text(-230, y, '🚫', { fontSize: '54px' }).setOrigin(0.5)
+        : starter ? this.add.image(-230, y, 'chest').setScale(0.7) : this.add.image(-230, y, 'gem').setScale(0.8 + i * 0.12);
+      panel.add(icon);
+      panel.add(this.add.text(-170, y - 22, t(('iap_' + p.id) as any), { fontFamily: FONT_UI, fontSize: '30px', color: starter ? COLORS.textGold : '#fff', stroke: '#0b0f0c', strokeThickness: 6 }).setOrigin(0, 0.5));
+      panel.add(this.add.text(-170, y + 18, t(('iap_' + p.id + '_d') as any), { fontFamily: FONT_UI, fontSize: '19px', color: COLORS.text, stroke: '#0b0f0c', strokeThickness: 4, wordWrap: { width: 270 } }).setOrigin(0, 0.5));
+      if (starter) {
+        const tag = uiText(this, 205, y - rowH / 2 + 14, t('bestValue'), 18, '#3a1a00').setStroke('#ffd76a', 6);
+        panel.add(tag);
+      }
+      const b = makeButton(this, 205, y, Iap.price(p), { texture: 'btn-buy', fontSize: 26, color: starter ? COLORS.textGold : '#fffbe8', onClick: async () => {
+        if (busy) return; busy = true;
+        const ok = await Iap.buy(p);
+        busy = false;
+        if (ok) {
+          burst(this, { gold: p.gold, gems: p.gems ?? (p.removeAds ? undefined : 1) }, this.scale.width / 2, this.scale.height / 2);
+          const ty = uiText(this, this.scale.width / 2, this.scale.height / 2, t('thanks'), 64, COLORS.textToxic).setScale(0);
+          this.tweens.add({ targets: ty, scale: 1, duration: 300, ease: 'Back.out(2)', yoyo: true, hold: 700, onComplete: () => this.scene.restart({ onClose: this.onClose }) });
+        }
+      } });
+      b.setScale(0.8);
+      if (starter) (b.list[0] as Phaser.GameObjects.Image).setTint(0xffc54a);
+      panel.add(b);
+    });
+    const rb = this.add.text(0, ph / 2 - 160, t('restore'), { fontFamily: FONT_UI, fontSize: '24px', color: COLORS.textDim }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+    rb.on('pointerup', async () => {
+      const n = await Iap.restore();
+      rb.setText(t('restored').replace('{n}', String(n)));
+    });
+    panel.add(rb);
+    panel.add(makeButton(this, 0, ph / 2 - 80, upper(t('close')), { texture: 'btn-dark', fontSize: 38, onClick: () => { this.scene.stop(); this.onClose?.(); } }));
   }
 }

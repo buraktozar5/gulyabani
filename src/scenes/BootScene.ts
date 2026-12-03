@@ -1,5 +1,7 @@
 import Phaser from 'phaser';
 import { Save } from '../core/save';
+import { Ads } from '../core/ads';
+import { Iap } from '../core/iap';
 
 export class BootScene extends Phaser.Scene {
   constructor() { super('Boot'); }
@@ -18,6 +20,9 @@ export class BootScene extends Phaser.Scene {
         new Promise((r) => setTimeout(r, 2500)),
       ]);
     } catch { /* fall back to system fonts */ }
+    // monetization SDKs start in the background (consent form may appear on first launch in the EEA)
+    void Ads.init();
+    void Iap.init();
     document.getElementById('boot-loader')?.remove();
     this.scene.start('Preload');
   }

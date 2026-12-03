@@ -4,6 +4,8 @@ import { JUICE } from '../config/juice';
 import { t, upper } from '../core/i18n';
 import { Save, type Settings } from '../core/save';
 import { makeButton, setButtonLabel, uiText } from '../core/ui';
+import { Ads } from '../core/ads';
+import { PRIVACY_URL } from '../config/ads';
 import { Sfx } from '../core/sfx';
 
 /** Overlay settings panel — usable from Menu, Camp and (paused) Game. */
@@ -47,7 +49,16 @@ export class SettingsScene extends Phaser.Scene {
     setButtonLabel(lb, langLabel());
     p.add(lb);
 
-    p.add(makeButton(this, 0, 330, upper(t('close')), { texture: 'btn-green', fontSize: 44, onClick: () => this.close() }));
+    // privacy: policy link + (EEA) consent options
+    const link = (yy: number, label: string, fn: () => void) => {
+      const tx = this.add.text(0, yy, label, { fontFamily: FONT_UI, fontSize: '26px', color: '#9fd0ff', stroke: '#0b0f0c', strokeThickness: 5 }).setOrigin(0.5).setInteractive({ useHandCursor: true });
+      tx.on('pointerup', fn);
+      p.add(tx);
+    };
+    link(255, t('privacyPolicy'), () => window.open(PRIVACY_URL, '_blank'));
+    if (Ads.privacyOptionsRequired) link(300, t('privacy'), () => void Ads.showPrivacyOptions());
+
+    p.add(makeButton(this, 0, 375, upper(t('close')), { texture: 'btn-green', fontSize: 44, onClick: () => this.close() }));
 
     p.y = h + 500;
     this.tweens.add({ targets: p, y: h / 2, duration: JUICE.ui.panelSlideMs + 120, ease: 'Back.out(1.3)' });

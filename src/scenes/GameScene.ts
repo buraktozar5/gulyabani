@@ -347,7 +347,8 @@ export class GameScene extends Phaser.Scene implements Arena {
     const W = BALANCE.world;
     e.spawn(def, x, y - 400, Math.pow(W.worldHpMult, this.world - 1), Math.pow(W.worldDmgMult, this.world - 1) * (W.bossDmg[this.regionIdx] ?? 1));
     // entrance: drops from the sky onto a telegraphed spot
-    e.ai = { cd: 1800, busy: true, queue: [], phase2: false, jx: x, jy: y, jfx: x, jfy: y - 400, jt: 0, jdur: 1100 };
+    const tuneIdx = Math.min(W.bossTune.length - 1, this.regionIdx + (this.world - 1) * 2);
+    e.ai = { tune: W.bossTune[tuneIdx], cd: 2200, busy: true, queue: [], phase2: false, jx: x, jy: y, jfx: x, jfy: y - 400, jt: 0, jdur: 1100 };
     this.tele.circle(x, y, 170, 1100);
     this.boss = e;
     this.phase = 'boss';

@@ -71,10 +71,10 @@ export interface BossDef extends EnemyDef {
 const BOSS_BASE = { attackRange: 0, windupMs: 0, cooldownMs: 0, meatChance: 1, behavior: 'boss' as Behavior };
 
 export const BOSSES = {
-  toadMother: { ...BOSS_BASE, id: 'toadMother', frame: 'b_toad', nameTr: 'BATAKLIK ANASI', nameEn: 'BOG MOTHER', hp: 3000, speed: 70, radius: 90, damage: 20, xp: 60, gold: [30, 40], scale: 0.95, heavy: 1, goo: 0x7dff6a, patterns: ['jump', 'rain', 'ring', 'summon'], summon: 'slime', color: 0x9dff4a } as BossDef,
-  boneGiant: { ...BOSS_BASE, id: 'boneGiant', frame: 'b_bone', nameTr: 'KEMİK DEVİ', nameEn: 'BONE COLOSSUS', hp: 4800, speed: 80, radius: 80, damage: 26, xp: 90, gold: [40, 55], scale: 1, heavy: 1, goo: 0xd8d0b0, patterns: ['slam', 'charge', 'rain', 'summon'], summon: 'skeleton', color: 0x9ae0ff } as BossDef,
-  magmaGiant: { ...BOSS_BASE, id: 'magmaGiant', frame: 'b_magma', nameTr: 'KOR DEVİ', nameEn: 'EMBER TITAN', hp: 7000, speed: 75, radius: 92, damage: 32, xp: 130, gold: [55, 75], scale: 1, heavy: 1, goo: 0xff7a2a, patterns: ['ring', 'rain', 'charge', 'slam'], summon: 'imp', color: 0xff7a2a } as BossDef,
-  priest: { ...BOSS_BASE, id: 'priest', frame: 'b_priest', nameTr: 'KARA RAHİP', nameEn: 'BLACK PRIEST', hp: 9500, speed: 90, radius: 70, damage: 36, xp: 180, gold: [80, 100], scale: 1, heavy: 1, goo: 0xb070ff, patterns: ['spiral', 'blink', 'rain', 'summon', 'ring'], summon: 'cultist', color: 0xc070ff, hover: 24 } as BossDef,
+  toadMother: { ...BOSS_BASE, id: 'toadMother', frame: 'b_toad', nameTr: 'BATAKLIK ANASI', nameEn: 'BOG MOTHER', hp: 1800, speed: 70, radius: 90, damage: 20, xp: 60, gold: [30, 40], scale: 0.95, heavy: 1, goo: 0x7dff6a, patterns: ['jump', 'rain', 'ring', 'summon'], summon: 'slime', color: 0x9dff4a } as BossDef,
+  boneGiant: { ...BOSS_BASE, id: 'boneGiant', frame: 'b_bone', nameTr: 'KEMİK DEVİ', nameEn: 'BONE COLOSSUS', hp: 3000, speed: 80, radius: 80, damage: 26, xp: 90, gold: [40, 55], scale: 1, heavy: 1, goo: 0xd8d0b0, patterns: ['slam', 'charge', 'rain', 'summon'], summon: 'skeleton', color: 0x9ae0ff } as BossDef,
+  magmaGiant: { ...BOSS_BASE, id: 'magmaGiant', frame: 'b_magma', nameTr: 'KOR DEVİ', nameEn: 'EMBER TITAN', hp: 4500, speed: 75, radius: 92, damage: 32, xp: 130, gold: [55, 75], scale: 1, heavy: 1, goo: 0xff7a2a, patterns: ['ring', 'rain', 'charge', 'slam'], summon: 'imp', color: 0xff7a2a } as BossDef,
+  priest: { ...BOSS_BASE, id: 'priest', frame: 'b_priest', nameTr: 'KARA RAHİP', nameEn: 'BLACK PRIEST', hp: 6000, speed: 90, radius: 70, damage: 36, xp: 180, gold: [80, 100], scale: 1, heavy: 1, goo: 0xb070ff, patterns: ['spiral', 'blink', 'rain', 'summon', 'ring'], summon: 'cultist', color: 0xc070ff, hover: 24 } as BossDef,
 } satisfies Record<string, BossDef>;
 
 export type BossId = keyof typeof BOSSES;
@@ -156,7 +156,21 @@ export const BALANCE = {
     worldHpMult: 1.6, worldDmgMult: 1.3, worldGoldMult: 1.6,
     regionHeal: 0.35,
     /** bosses hit a bit softer than their raw numbers in the first regions */
-    bossDmg: [0.7, 0.8, 0.9, 1] as number[],
+    bossDmg: [0.55, 0.7, 0.85, 1] as number[],
+    /**
+     * BOSS DIFFICULTY LADDER (index = region; later worlds climb the ladder).
+     * tele: telegraph time multiplier (bigger = more time to dodge)
+     * cd:   pause between attacks multiplier
+     * count: how many rain zones / minions / bullets (fraction of the full pattern)
+     * proj: projectile speed multiplier
+     */
+    bossTune: [
+      { tele: 1.45, cd: 2.0, count: 0.5, proj: 0.75 },
+      { tele: 1.3, cd: 1.6, count: 0.65, proj: 0.85 },
+      { tele: 1.15, cd: 1.3, count: 0.8, proj: 0.92 },
+      { tele: 1.0, cd: 1.1, count: 0.95, proj: 1.0 },
+      { tele: 0.92, cd: 1.0, count: 1.0, proj: 1.05 },
+    ],
   },
   /**
    * GRADUAL DIFFICULTY. Every region starts gentle and tightens over `rampSec`:
@@ -171,8 +185,8 @@ export const BALANCE = {
     /** enemy damage multiplier at region start -> after rampSec (keeps growing slowly after) */
     dmg: [0.55, 1] as [number, number],
     hp: [0.75, 1.1] as [number, number],
-    perRegionHp: 0.3,
-    perRegionDmg: 0.18,
+    perRegionHp: 0.22,
+    perRegionDmg: 0.14,
     /** seconds before the 2nd / 3rd enemy type of a region starts spawning */
     typeUnlockSec: [0, 25, 70],
     /** after the ramp: +x per extra second */
