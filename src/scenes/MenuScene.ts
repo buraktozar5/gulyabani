@@ -1,3 +1,4 @@
+import { Music } from '../core/music';
 import Phaser from 'phaser';
 import { APP_VERSION, COLORS, FONT_TITLE, FONT_UI } from '../config/game';
 import { t, upper } from '../core/i18n';
@@ -18,6 +19,7 @@ export class MenuScene extends Phaser.Scene {
     const { width: w, height: h } = this.scale;
     const safe = readSafeArea(h);
     this.cameras.main.fadeIn(400, 0, 0, 0);
+    Music.play('menu');
 
     this.add.image(0, 0, 'menu-bg').setOrigin(0);
 

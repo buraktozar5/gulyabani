@@ -69,7 +69,7 @@ export const en: Strings = {
   tutMove: 'Touch the left side and drag:\nMOVE',
   tutAttack: 'Get close! You attack nearby\nenemies automatically',
   tutHook: 'Pull a wounded enemy with the HOOK…',
-  tutDevour: '…and DEVOUR it! Heals and gives bonus XP',
+  tutDevour: 'Weakened enemies glow GREEN.\nWalk up to them to DEVOUR!',
   tutDone: 'Now hunt!',
   gemsEarned: 'Soul Gems',
 };

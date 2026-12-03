@@ -1,3 +1,4 @@
+import { Music } from '../core/music';
 import Phaser from 'phaser';
 import { BALANCE, BOSSES, ENEMIES, REGIONS, xpForLevel, type BossDef, type EnemyDef, type EnemyId, type RegionDef } from '../config/balance';
 import { JUICE } from '../config/juice';
@@ -11,7 +12,6 @@ import { mulberry32 } from '../core/rng';
 import { Player } from '../entities/Player';
 import { Enemy } from '../entities/Enemy';
 import { Fx, DEPTH } from '../systems/Fx';
-import { Hook } from '../systems/Hook';
 import { Pickups } from '../systems/Pickups';
 import { Telegraphs } from '../systems/Telegraphs';
 import { Projectiles } from '../systems/Projectiles';
@@ -23,7 +23,7 @@ import { ART_RES } from '../art/atlas';
 import { rollCards, type CardDef } from '../config/cards';
 
 export interface HudState {
-  hp: number; maxHp: number; xp: number; need: number; level: number; hookCd: number; hookMax: number; gold: number;
+  hp: number; maxHp: number; xp: number; need: number; level: number; gold: number;
   quota: number; quotaMax: number;
   /** boss HP fraction, -1 when no boss is up */
   bossFrac: number;
@@ -42,8 +42,8 @@ export class GameScene extends Phaser.Scene implements Arena {
   fx!: Fx;
   tele!: Telegraphs;
   proj!: Projectiles;
-  hook!: Hook;
-  hook2!: Hook;
+  /** auto-devour cooldown (ms) */
+  private devourCd = 0;
   pickups!: Pickups;
   enemies: Enemy[] = [];
   bounds!: Phaser.Geom.Rectangle;
@@ -53,6 +53,7 @@ export class GameScene extends Phaser.Scene implements Arena {
   private look = { x: 0, y: 0 };
   private darkness!: Phaser.GameObjects.Image;
   private groundLight!: Phaser.GameObjects.Image;
+  private grade!: Phaser.GameObjects.Rectangle;
   private ground!: Phaser.GameObjects.TileSprite;
   private fogs: Phaser.GameObjects.Image[] = [];
   private decor: Phaser.GameObjects.Image[] = [];
@@ -62,7 +63,7 @@ export class GameScene extends Phaser.Scene implements Arena {
   private gold = 0;
   private kills = 0;
   private runTime = 0;
-  private hud: HudState = { hp: 0, maxHp: 0, xp: 0, need: 0, level: 1, hookCd: 0, hookMax: 1, gold: 0, quota: 0, quotaMax: 1, bossFrac: -1, portalAng: null };
+  private hud: HudState = { hp: 0, maxHp: 0, xp: 0, need: 0, level: 1, gold: 0, quota: 0, quotaMax: 1, bossFrac: -1, portalAng: null };
   private weaponIdx = 0;
   private weaponFxT = 0;
   private weaponGlow!: Phaser.GameObjects.Image;
@@ -79,7 +80,7 @@ export class GameScene extends Phaser.Scene implements Arena {
   private god = false;
   private tally: RunTally = emptyTally();
   private adRevived = false;
-  /** tutorial step: -1 off, 0 move, 1 attack, 2 hook, 3 devour */
+  /** tutorial step: -1 off, 0 move, 1 attack, 2 devour */
   private tut = -1;
   private tutMoved = 0;
   private tutKills = 0;
@@ -128,12 +129,7 @@ export class GameScene extends Phaser.Scene implements Arena {
     this.tutMoved = 0; this.tutKills = 0;
 
     for (let i = 0; i < BALANCE.world.maxEnemies; i++) this.enemies.push(new Enemy(this));
-    this.hook = new Hook(this);
-    this.hook2 = new Hook(this);
-    for (const h of [this.hook, this.hook2]) {
-      h.onCatch = (e) => this.onHookCatch(e, h);
-      h.onArrive = (e) => this.onHookArrive(e);
-    }
+    this.devourCd = 0;
     this.pendingLevels = 0;
     this.goldFrac = 0;
     this.pickups = new Pickups(this);
@@ -150,6 +146,7 @@ export class GameScene extends Phaser.Scene implements Arena {
 
     // darkness / light around the monster
     this.darkness = this.add.image(0, 0, 'darkness').setDepth(DEPTH.darkness).setScale(5.2);
+    this.grade = this.add.rectangle(0, 0, 4000, 5000, 0xffffff).setDepth(DEPTH.darkness - 2).setBlendMode(Phaser.BlendModes.MULTIPLY);
     this.groundLight = this.add.image(0, 0, 'glow').setBlendMode(Phaser.BlendModes.ADD).setDepth(DEPTH.decal + 1).setScale(5, 3).setAlpha(0.13);
     for (let i = 0; i < 7; i++) {
       const f = this.add.image(W / 2 + (Math.random() - 0.5) * 900, H / 2 + (Math.random() - 0.5) * 1600, 'fog')
@@ -161,7 +158,6 @@ export class GameScene extends Phaser.Scene implements Arena {
     this.scene.launch('UI');
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scene.stop('UI');
-      Bus.removeAllListeners('ui-hook');
     });
     if (this.tut === 0) this.time.delayedCall(900, () => { if (this.tut === 0) Bus.emit('tut', 0); });
 
@@ -182,6 +178,7 @@ export class GameScene extends Phaser.Scene implements Arena {
     this.spawnT = 1500;
     this.cameras.main.setBackgroundColor(R.bg);
     this.ground.setTexture('ground_' + R.ground);
+    Music.play(R.id);
     for (const d of this.decor) d.destroy();
     for (const g of this.decorGlows) { this.tweens.killTweensOf(g); g.destroy(); }
     this.decor = []; this.decorGlows = [];
@@ -224,6 +221,8 @@ export class GameScene extends Phaser.Scene implements Arena {
 
     for (const f of this.fogs) f.setTint(R.fogTint).setAlpha(R.ambient === 'embers' ? 0.08 : 0.13);
     this.groundLight.setTint(R.lightTint);
+    this.grade.setFillStyle(R.grade);
+    this.darkness.setAlpha(R.dark);
 
     this.ambient?.destroy();
     const base = { x: { min: -420, max: 420 }, y: { min: -800, max: 800 }, tint: R.ambientTint };
@@ -259,21 +258,37 @@ export class GameScene extends Phaser.Scene implements Arena {
     Bus.emit('weapon', w);
   }
 
-  // ------------------------------------------------------------------ difficulty
+  // ------------------------------------------------------------------ difficulty (gradual)
+  /** 0 at region start -> 1 after BALANCE.ramp.rampSec */
+  private rampK(): number { return Math.min(1, this.regionTime / BALANCE.ramp.rampSec); }
+  private late(): number { return Math.max(0, this.regionTime - BALANCE.ramp.rampSec); }
+
   private hpMult(): number {
-    const W = BALANCE.world;
-    return Math.pow(W.worldHpMult, this.world - 1) * (1 + this.regionIdx * 0.25) * (1 + this.regionTime * W.rampHpPerSec);
+    const R = BALANCE.ramp;
+    return Math.pow(BALANCE.world.worldHpMult, this.world - 1) * (1 + this.regionIdx * R.perRegionHp)
+      * Phaser.Math.Linear(R.hp[0], R.hp[1], this.rampK()) * (1 + this.late() * R.lateHpPerSec);
   }
   private dmgMult(): number {
-    const W = BALANCE.world;
-    return Math.pow(W.worldDmgMult, this.world - 1) * (1 + this.regionIdx * 0.15) * (1 + this.regionTime * W.rampDmgPerSec);
+    const R = BALANCE.ramp;
+    return Math.pow(BALANCE.world.worldDmgMult, this.world - 1) * (1 + this.regionIdx * R.perRegionDmg)
+      * Phaser.Math.Linear(R.dmg[0], R.dmg[1], this.rampK()) * (1 + this.late() * R.lateDmgPerSec);
+  }
+  private maxAlive(): number {
+    const R = BALANCE.ramp;
+    return Math.round(Phaser.Math.Linear(R.maxAlive[0], R.maxAlive[1], this.rampK())) + this.regionIdx * R.maxAlivePerRegion + (this.world - 1) * 2;
+  }
+  private spawnInterval(): number {
+    const R = BALANCE.ramp;
+    return Phaser.Math.Linear(R.spawnEveryMs[0], R.spawnEveryMs[1], this.rampK());
   }
 
   // ------------------------------------------------------------------ spawning
   private aliveCount(): number { let n = 0; for (const e of this.enemies) if (e.alive) n++; return n; }
 
+  /** region enemy types unlock one by one (weakest first) */
   private pickEnemy(): EnemyDef {
-    const list = this.region.enemies;
+    const unlock = BALANCE.ramp.typeUnlockSec;
+    const list = this.region.enemies.filter((_, i) => this.world > 1 || this.regionTime >= (unlock[i] ?? 0));
     const total = list.reduce((a, b) => a + b[1], 0);
     let r = Math.random() * total;
     for (const [id, w] of list) { if ((r -= w) <= 0) return ENEMIES[id]; }
@@ -281,13 +296,13 @@ export class GameScene extends Phaser.Scene implements Arena {
   }
 
   private spawnGroup(near = false): void {
-    const maxAlive = BALANCE.world.baseMaxAlive + this.regionIdx * BALANCE.world.maxAlivePerRegion;
+    const maxAlive = this.maxAlive();
     const alive = this.aliveCount();
     if (alive >= maxAlive) return;
     const def = this.pickEnemy();
-    const ramp = Math.floor(this.regionTime / 40);
+    const ramp = Math.floor(this.regionTime / BALANCE.ramp.groupBonusEverySec);
     const swarmy = def.behavior === 'hopper' || def.behavior === 'swarm';
-    let n = (swarmy ? 4 + Math.floor(Math.random() * 3) : 1 + Math.floor(Math.random() * 2)) + ramp;
+    let n = (swarmy ? 3 + Math.floor(Math.random() * 2) : 1 + Math.floor(Math.random() * 2)) + ramp;
     if (def.id === 'golem' || def.id === 'knight') n = Math.min(n, 2);
     n = Math.min(n, maxAlive - alive);
     const a = Math.random() * Math.PI * 2;
@@ -330,12 +345,13 @@ export class GameScene extends Phaser.Scene implements Arena {
     let e = this.enemies.find((q) => !q.alive);
     if (!e) { e = this.enemies.find((q) => !q.devouring && !q.hooked)!; e.kill(); }
     const W = BALANCE.world;
-    e.spawn(def, x, y - 400, Math.pow(W.worldHpMult, this.world - 1), Math.pow(W.worldDmgMult, this.world - 1));
+    e.spawn(def, x, y - 400, Math.pow(W.worldHpMult, this.world - 1), Math.pow(W.worldDmgMult, this.world - 1) * (W.bossDmg[this.regionIdx] ?? 1));
     // entrance: drops from the sky onto a telegraphed spot
     e.ai = { cd: 1800, busy: true, queue: [], phase2: false, jx: x, jy: y, jfx: x, jfy: y - 400, jt: 0, jdur: 1100 };
     this.tele.circle(x, y, 170, 1100);
     this.boss = e;
     this.phase = 'boss';
+    Music.setIntensity(1);
     this.cameras.main.zoomTo(JUICE.camera.bossZoom, 900, 'Sine.easeInOut');
     Bus.emit('boss-up', currentLang() === 'tr' ? def.nameTr : def.nameEn);
   }
@@ -345,6 +361,7 @@ export class GameScene extends Phaser.Scene implements Arena {
     const def = b.def as BossDef;
     this.boss = null;
     this.phase = 'portal';
+    Music.setIntensity(0);
     this.tele.clear();
     this.proj.clear();
     this.fx.shake('boss');
@@ -428,7 +445,6 @@ export class GameScene extends Phaser.Scene implements Arena {
     this.runTime += dt;
     if (this.phase !== 'transition') this.regionTime += dt;
 
-    if (Pad.hookPressed) { Pad.hookPressed = false; if (this.phase !== 'transition') this.tryHook(); }
 
     if (this.phase !== 'transition') p.update(dt, this.bounds);
     if (this.tut === 0 && (this.tutMoved += Math.hypot(p.vx, p.vy) * dt) > 350) this.tutStep(1);
@@ -436,15 +452,14 @@ export class GameScene extends Phaser.Scene implements Arena {
     this.updateEnemies(dt, ms);
     this.tele.update(dt);
     this.proj.update(dt, p.x, p.y, !p.dead && this.phase !== 'transition');
-    const hp = this.handPos();
-    this.hook.update(dt, hp[0], hp[1]);
-    this.hook2.update(dt, hp[0], hp[1]);
+    this.devourCd -= ms;
+    if (!p.dead && this.phase !== 'transition') this.autoDevour();
     this.pickups.update(dt, p.x, p.y);
 
     // ---- director
     if (this.phase === 'fight' && !p.dead) {
       this.spawnT -= ms;
-      if (this.spawnT <= 0) { this.spawnT = BALANCE.world.spawnEveryMs; this.spawnGroup(); }
+      if (this.spawnT <= 0) { this.spawnT = this.spawnInterval(); this.spawnGroup(); }
       if (this.regionKills >= this.region.quota) this.startBossWarning();
     }
     if (this.phase === 'portal' && this.portal && !p.dead) {
@@ -471,7 +486,8 @@ export class GameScene extends Phaser.Scene implements Arena {
     this.camTarget.x = p.x + this.look.x;
     this.camTarget.y = p.y - 60 + this.look.y;
 
-    this.darkness.setPosition(p.x, p.y - 50);
+    this.darkness.setPosition(p.x, p.y - 50).setScale(4.4 + Math.min(1.4, (p.level - 1) * 0.05));
+    this.grade.setPosition(p.x, p.y);
     this.groundLight.setPosition(p.x, p.y - 10);
     this.ambient?.setPosition(p.x, p.y);
     for (const f of this.fogs) {
@@ -485,7 +501,7 @@ export class GameScene extends Phaser.Scene implements Arena {
 
     const h = this.hud;
     h.hp = p.hp; h.maxHp = p.maxHp; h.xp = p.xp; h.need = xpForLevel(p.level);
-    h.level = p.level; h.hookCd = Math.max(0, this.hook.cd); h.hookMax = BALANCE.hook.cooldownMs * p.stats.hookCdMul; h.gold = this.gold;
+    h.level = p.level; h.gold = this.gold;
     h.quota = Math.min(this.regionKills, this.region.quota); h.quotaMax = this.region.quota;
     h.bossFrac = this.boss && this.boss.alive ? Math.max(0, this.boss.frac) : -1;
     h.portalAng = null;
@@ -494,11 +510,6 @@ export class GameScene extends Phaser.Scene implements Arena {
       if (!v.contains(this.portal.x, this.portal.y)) h.portalAng = Math.atan2(this.portal.y - p.y, this.portal.x - p.x);
     }
     Bus.emit('hud', h);
-  }
-
-  private handPos(): [number, number] {
-    const v = this.player.rig.backHandWorld(this.v2);
-    return [v.x, v.y];
   }
 
   // ------------------------------------------------------------------ combat
@@ -749,80 +760,39 @@ export class GameScene extends Phaser.Scene implements Arena {
   }
 
   // ------------------------------------------------------------------ hook & devour
-  private tryHook(): void {
-    const p = this.player;
-    if (!this.hook.ready || p.dead || (p.action && p.action.kind === 'devour')) return;
-    const target = this.nearestEnemy(BALANCE.hook.range);
-    const target2 = p.stats.hooks > 1 && target ? this.nearestEnemy(BALANCE.hook.range, (e) => e !== target) : null;
-    const cd = BALANCE.hook.cooldownMs * p.stats.hookCdMul;
-    let ang: number;
-    if (target) ang = Math.atan2(target.y - p.y, target.x - p.x);
-    else if (Pad.active && (Pad.x || Pad.y)) ang = Math.atan2(Pad.y, Pad.x);
-    else ang = p.rig.facing > 0 ? 0 : Math.PI;
-    p.action = null;
-    p.startHook(ang, () => {
-      const [hx, hy] = this.handPos();
-      this.hook.fire(hx, hy, ang, target, cd);
-      if (p.stats.hooks > 1 && this.hook2.state === 'idle') {
-        const a2 = target2 ? Math.atan2(target2.y - p.y, target2.x - p.x) : ang + 0.6;
-        this.hook2.fire(hx, hy, a2, target2, cd);
-      }
-      Sfx.play('hookThrow');
-      this.tally.hooks++;
-    });
+  /** Devour threshold for the current player (cards + camp; generous during the tutorial). */
+  private edibleFrac(): number {
+    return this.tut >= 2 ? 0.6 : BALANCE.devour.threshold + this.player.stats.devourBonus;
   }
 
-  private onHookCatch(e: Enemy, h: Hook): void {
-    Sfx.play('hookHit');
-    this.fx.hitStar(e.x, e.y - 30, false);
-    e.flashT = 90;
-    haptic(15);
+  /**
+   * Signature move, now automatic: a weakened monster (glowing green) that comes within reach
+   * is grabbed and devoured — heal + bonus XP. Short cooldown so it stays a highlight.
+   */
+  private autoDevour(): void {
     const p = this.player;
-    if (this.tut === 2) this.tutStep(3);
-    if (e.isBoss) {
-      // far too heavy to drag: the hook bites and lets go
-      h.release();
-      const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1;
-      this.hitEnemy(e, (BALANCE.player.hookDamage + Math.round(p.damage * p.stats.dmgMul)) * (p.stats.chainDmg ? 2 : 1), false, dx / d, dy / d, 0);
-      return;
+    const thr = this.edibleFrac();
+    const reach = BALANCE.devour.range * p.stats.devourRangeMul;
+    let best: Enemy | null = null, bd = Infinity;
+    for (const e of this.enemies) {
+      const ok = this.targetable(e) && !e.isBoss && e.frac <= thr;
+      e.edible = ok;
+      if (!ok) continue;
+      const d = Math.hypot(e.x - p.x, e.y - p.y) - e.def.radius;
+      if (d < reach && d < bd) { bd = d; best = e; }
     }
-    if (p.stats.chainDmg) {
-      // barbed chain: damage everything along the segment player -> target
-      const ax = p.x, ay = p.y, bx = e.x, by = e.y;
-      const L2 = (bx - ax) ** 2 + (by - ay) ** 2 || 1;
-      for (const o of this.enemies) {
-        if (!this.targetable(o) || o === e) continue;
-        const tt = Phaser.Math.Clamp(((o.x - ax) * (bx - ax) + (o.y - ay) * (by - ay)) / L2, 0, 1);
-        const qx = ax + (bx - ax) * tt, qy = ay + (by - ay) * tt;
-        if ((o.x - qx) ** 2 + (o.y - qy) ** 2 < (o.def.radius + 30) ** 2) {
-          const dx = o.x - qx, dy = o.y - qy, d = Math.hypot(dx, dy) || 1;
-          this.hitEnemy(o, Math.round(p.damage * p.stats.dmgMul), false, dx / d, dy / d);
-        }
-      }
-    }
-    // being hooked cancels any wind-up / fuse
-    e.windT = 0; e.fuseT = 0; e.dashT = 0; e.tele?.cancel(); e.tele = null;
-  }
-
-  private onHookArrive(e: Enemy): void {
-    const p = this.player;
-    if (!e.alive) return;
-    const busy = p.action?.kind === 'devour';
-    if (!busy && (this.tut >= 2 || e.frac <= BALANCE.hook.devourThreshold + p.stats.devourBonus)) {
-      this.devour(e);
-    } else {
-      const dx = e.x - p.x, dy = e.y - p.y, d = Math.hypot(dx, dy) || 1;
-      const hd = (BALANCE.player.hookDamage + Math.round(p.damage * p.stats.dmgMul * 0.5)) * (p.stats.chainDmg ? 2 : 1);
-      this.hitEnemy(e, hd, false, dx / d, dy / d, 120);
-      e.stunT = 700;
-      Sfx.play('hit');
+    if (best && this.devourCd <= 0 && !(p.action && p.action.kind === 'devour')) {
+      this.devourCd = BALANCE.devour.cooldownMs * p.stats.hookCdMul;
+      p.action = null;
+      this.devour(best);
     }
   }
 
   private devour(e: Enemy): void {
     const p = this.player;
     e.devouring = true;
-    e.hooked = false;
+    e.hooked = false; e.edible = false;
+    e.windT = 0; e.fuseT = 0; e.dashT = 0;
     e.tele?.cancel(); e.tele = null;
     p.setFacing(e.x - p.x);
     const start = { x: e.sprite.x, y: e.sprite.y, sx: e.sprite.scaleX, sy: e.sprite.scaleY };
@@ -834,6 +804,9 @@ export class GameScene extends Phaser.Scene implements Arena {
       this.tally.devours++;
       if (this.phase === 'fight') this.regionKills++;
       if (this.tut >= 2) this.tutStep(4);
+      this.fx.glowFlash(p.x, p.y - 60, 0x7dff6a, 3, 260);
+      const ring = this.add.image(p.x, p.y, 'tele-ring').setTint(0x7dff6a).setBlendMode(Phaser.BlendModes.ADD).setScale(0.2, 0.12).setDepth(DEPTH.decal + 8);
+      this.tweens.add({ targets: ring, scaleX: 1.6, scaleY: 1, alpha: 0, duration: 420, ease: 'Cubic.out', onComplete: () => ring.destroy() });
       if (p.stats.devourBlast) this.blast(p.x + p.rig.facing * 30, p.y - 20, 210, p.damage * p.stats.dmgMul * 2.5);
       this.fx.shake('devour');
       haptic(JUICE.haptics.devourMs, true);
@@ -841,7 +814,7 @@ export class GameScene extends Phaser.Scene implements Arena {
       const m = p.rig.mouthWorld(this.v2);
       this.fx.number(m.x, m.y - 60, t('devoured'), 'devour');
       this.fx.burst.explode(16, m.x, m.y);
-      const heal = Math.round(p.maxHp * BALANCE.hook.devourHealPct);
+      const heal = Math.round(p.maxHp * BALANCE.devour.healPct * p.stats.devourHealMul);
       p.hp = Math.min(p.maxHp, p.hp + heal);
       this.time.delayedCall(250, () => this.fx.number(p.x + 40, p.y - 120, '+' + heal, 'heal'));
     }, () => {
@@ -852,7 +825,7 @@ export class GameScene extends Phaser.Scene implements Arena {
       this.fx.burst.explode(26, m.x + p.rig.facing * 20, m.y);
       this.fx.glowFlash(m.x + p.rig.facing * 20, m.y, 0x7dff6a, 2.5, 380);
       this.fx.shake('small');
-      this.dropLoot(p.x + p.rig.facing * 40, p.y, e.def, BALANCE.hook.devourXpMult);
+      this.dropLoot(p.x + p.rig.facing * 40, p.y, e.def, BALANCE.devour.xpMult);
     });
     // victim is sucked into the open mouth, shrinking and spinning
     this.tweens.add({

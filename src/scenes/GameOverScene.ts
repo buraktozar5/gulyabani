@@ -1,3 +1,4 @@
+import { Music } from '../core/music';
 import Phaser from 'phaser';
 import { COLORS } from '../config/game';
 import { t, upper } from '../core/i18n';
@@ -13,6 +14,7 @@ export class GameOverScene extends Phaser.Scene {
   create(data: { gold?: number; kills?: number; level?: number; time?: number; world?: number; region?: number; gems?: number }): void {
     const { width: w, height: h } = this.scale;
     this.leaving = false;
+    Music.play('menu');
     this.cameras.main.fadeIn(400, 0, 0, 0);
     this.add.image(0, 0, 'menu-bg').setOrigin(0).setTint(0x996666);
     this.add.image(w / 2, h / 2, 'vignette').setDisplaySize(w * 1.1, h * 1.1);

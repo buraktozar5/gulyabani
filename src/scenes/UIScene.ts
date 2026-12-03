@@ -7,7 +7,7 @@ import { Sfx } from '../core/sfx';
 import { t, upper } from '../core/i18n';
 import type { HudState, RegionInfo } from './GameScene';
 
-/** HUD overlay on its own camera (never shakes): bars, counters, floating joystick, hook button. */
+/** HUD overlay on its own camera (never shakes): bars, counters, floating joystick. */
 export class UIScene extends Phaser.Scene {
   private hpFill!: Phaser.GameObjects.Image;
   private hpTrail!: Phaser.GameObjects.Image;
@@ -17,10 +17,9 @@ export class UIScene extends Phaser.Scene {
   private lvlBadge!: Phaser.GameObjects.Container;
   private goldText!: Phaser.GameObjects.Text;
   private goldIcon!: Phaser.GameObjects.Image;
-  private hookBtn!: Phaser.GameObjects.Container;
-  private hookCd!: Phaser.GameObjects.Graphics;
-  private hookReadyGlow!: Phaser.GameObjects.Image;
   private hurtVig!: Phaser.GameObjects.Image;
+  private lowVig!: Phaser.GameObjects.Image;
+  private lowHp = false;
   private joyBase!: Phaser.GameObjects.Image;
   private joyKnob!: Phaser.GameObjects.Image;
   private joyId = -1;
@@ -52,6 +51,7 @@ export class UIScene extends Phaser.Scene {
     Pad.x = Pad.y = 0; Pad.active = false; Pad.hookPressed = false;
 
     this.add.image(w / 2, h / 2, 'vignette').setDisplaySize(w * 1.15, h * 1.1).setAlpha(0.7);
+    this.lowVig = this.add.image(w / 2, h / 2, 'vignette').setDisplaySize(w * 1.05, h * 1.05).setTint(0xb01010).setAlpha(0).setBlendMode(Phaser.BlendModes.ADD);
     this.hurtVig = this.add.image(w / 2, h / 2, 'vignette').setDisplaySize(w * 1.05, h * 1.05).setTint(0xff2020).setAlpha(0).setBlendMode(Phaser.BlendModes.ADD);
 
     // ---- HP bar
@@ -78,27 +78,12 @@ export class UIScene extends Phaser.Scene {
     this.goldIcon = this.add.image(w - safe.right - 136, top + 44, 'cast', 'i_coin').setScale(0.5 * 1.5);
     this.goldText = this.add.text(w - safe.right - 162, top + 42, '0', { fontFamily: FONT_UI, fontSize: '40px', color: COLORS.textGold, stroke: '#140d09', strokeThickness: 7 }).setOrigin(1, 0.5);
 
-    // ---- HOOK button
-    const hx = w - safe.right - 128, hy = h - safe.bottom - 170;
-    this.hookReadyGlow = this.add.image(hx, hy, 'glow').setTint(0x7dff6a).setBlendMode(Phaser.BlendModes.ADD).setScale(2.6).setAlpha(0);
-    const hb = this.add.image(0, 0, 'btn-hook');
-    const hi = this.add.image(-4, -4, 'cast', 'i_hook').setScale(0.5 * 1.7).setAngle(-25);
-    this.hookCd = this.add.graphics();
-    const label = this.add.text(0, 66, t('hook'), { fontFamily: FONT_UI, fontSize: '22px', color: '#fff', stroke: '#140d09', strokeThickness: 5 }).setOrigin(0.5);
-    this.hookBtn = this.add.container(hx, hy, [hb, hi, this.hookCd, label]);
-    this.hookBtn.setSize(200, 200).setInteractive(new Phaser.Geom.Circle(0, 0, 105), Phaser.Geom.Circle.Contains);
-    this.hookBtn.on('pointerdown', () => {
-      Pad.hookPressed = true;
-      this.tweens.add({ targets: this.hookBtn, scale: 0.88, duration: 60, yoyo: true, ease: 'Quad.out' });
-    });
-
     // ---- floating joystick (left ~60% of the screen)
     this.joyBase = this.add.image(0, 0, 'joy-base').setAlpha(0);
     this.joyKnob = this.add.image(0, 0, 'joy-knob').setAlpha(0);
     this.input.on('pointerdown', (ptr: Phaser.Input.Pointer, over: Phaser.GameObjects.GameObject[]) => {
       Sfx.unlock();
       if (this.joyId !== -1 || over.length > 0) return;
-      if (ptr.x > w * 0.62 && ptr.y > h * 0.55) return; // right-bottom belongs to the action buttons
       this.joyId = ptr.id;
       this.joyOrigin.set(ptr.x, ptr.y);
       this.joyBase.setPosition(ptr.x, ptr.y).setAlpha(0.85).setScale(0.7);
@@ -144,7 +129,6 @@ export class UIScene extends Phaser.Scene {
 
     // keyboard for desktop testing
     this.keys = this.input.keyboard!.addKeys('W,A,S,D,UP,DOWN,LEFT,RIGHT,SPACE') as Record<string, Phaser.Input.Keyboard.Key>;
-    this.keys.SPACE.on('down', () => { Pad.hookPressed = true; });
 
     // bus
     const onHud = (s: HudState) => this.onHud(s);
@@ -206,7 +190,7 @@ export class UIScene extends Phaser.Scene {
       if (this.tutBox) { const b = this.tutBox; this.tutBox = null; this.tweens.add({ targets: b, alpha: 0, y: b.y + 30, duration: 200, onComplete: () => b.destroy() }); }
     };
     clear();
-    const key = (['tutMove', 'tutAttack', 'tutHook', 'tutDevour', 'tutDone'] as const)[n];
+    const key = (['tutMove', 'tutAttack', 'tutDevour', 'tutDevour', 'tutDone'] as const)[n];
     if (!key) return;
     const y = n >= 2 ? h * 0.6 : h * 0.66;
     const tx = this.add.text(0, 0, t(key), { fontFamily: FONT_UI, fontSize: '34px', color: '#fff', stroke: '#0b0f0c', strokeThickness: 7, align: 'center' }).setOrigin(0.5).setLineSpacing(6);
@@ -221,14 +205,6 @@ export class UIScene extends Phaser.Scene {
       const ring = this.add.image(w * 0.28, h * 0.78, 'joy-base').setAlpha(0.6).setScale(0.8);
       this.tweens.add({ targets: hand, x: { from: w * 0.28 - 60, to: w * 0.28 + 60 }, y: { from: h * 0.78 + 20, to: h * 0.78 - 40 }, duration: 900, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
       this.tutExtras.push(ring, hand);
-    } else if (n === 2 || n === 3) {
-      // point at the hook button
-      const hb = this.hookBtn;
-      const ring = this.add.circle(hb.x, hb.y, 110).setStrokeStyle(8, 0x9dff8a).setFillStyle(0x9dff8a, 0.08);
-      this.tweens.add({ targets: ring, scale: 1.18, alpha: 0.4, duration: 500, yoyo: true, repeat: -1 });
-      const arrow = this.add.text(hb.x - 150, hb.y - 140, '➘', { fontFamily: FONT_UI, fontSize: '90px', color: '#9dff8a', stroke: '#0b0f0c', strokeThickness: 8 }).setOrigin(0.5);
-      this.tweens.add({ targets: arrow, x: arrow.x + 24, y: arrow.y + 24, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.inOut' });
-      this.tutExtras.push(ring, arrow);
     } else if (n === 4) {
       this.time.delayedCall(1800, () => { if (this.tutBox === box) clear(); });
     }
@@ -313,6 +289,13 @@ export class UIScene extends Phaser.Scene {
   }
 
   private onHud(s: HudState): void {
+    const low = s.hp > 0 && s.hp / s.maxHp < 0.3;
+    if (low !== this.lowHp) {
+      this.lowHp = low;
+      this.tweens.killTweensOf(this.lowVig);
+      if (low) { this.lowVig.setAlpha(0); this.tweens.add({ targets: this.lowVig, alpha: 0.55, duration: 420, yoyo: true, repeat: -1, ease: 'Sine.inOut' }); }
+      else this.tweens.add({ targets: this.lowVig, alpha: 0, duration: 300 });
+    }
     if (s.hp !== this.shown.hp || s.maxHp !== this.shown.maxHp) {
       const f = Phaser.Math.Clamp(s.hp / s.maxHp, 0, 1);
       if (s.hp > this.shown.hp && this.shown.hp >= 0) this.trailW = f;
@@ -344,22 +327,6 @@ export class UIScene extends Phaser.Scene {
       this.arrow.setVisible(true).setPosition(cx + ux * k, cy + uy * k).setRotation(s.portalAng);
     } else this.arrow.setVisible(false);
     if (s.level !== this.shown.level) { this.lvlText.setText(String(s.level)); this.shown.level = s.level; }
-    // hook cooldown sweep
-    const g = this.hookCd;
-    g.clear();
-    const ready = s.hookCd <= 0;
-    if (!ready) {
-      const f = s.hookCd / s.hookMax;
-      g.fillStyle(0x000000, 0.6);
-      g.slice(0, 0, 86, -Math.PI / 2, -Math.PI / 2 + Math.PI * 2 * f, false);
-      g.fillPath();
-    }
-    if (ready && !this.shown.ready) {
-      this.tweens.add({ targets: this.hookBtn, scale: 1.12, duration: 110, yoyo: true, ease: 'Quad.out' });
-      this.hookReadyGlow.setAlpha(0.7);
-      this.tweens.add({ targets: this.hookReadyGlow, alpha: 0.18, duration: 500 });
-    }
-    this.shown.ready = ready;
   }
 
   private flyIcon(x: number, y: number, gold: boolean, amount = 1): void {

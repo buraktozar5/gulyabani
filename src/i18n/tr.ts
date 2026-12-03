@@ -68,7 +68,7 @@ export const tr = {
   tutMove: 'Ekranın soluna dokun ve sürükle:\nHAREKET ET',
   tutAttack: 'Yaklaş! Yakındaki düşmanlara\nkendiliğinden saldırırsın',
   tutHook: 'Canı azalan düşmanı KANCA ile çek…',
-  tutDevour: '…ve onu YUT! Can ve fazla XP verir',
+  tutDevour: 'Canı azalan düşmanlar YEŞİL parlar.\nYanlarına git, onları YUTARSIN!',
   tutDone: 'Hadi, avlan!',
   gemsEarned: 'Ruh Taşı',
 };

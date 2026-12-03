@@ -10,6 +10,7 @@ import type { Tele } from '../systems/Telegraphs';
  */
 export class Enemy {
   sprite: Phaser.GameObjects.Image;
+  glow: Phaser.GameObjects.Image;
   shadow: Phaser.GameObjects.Ellipse;
   def!: EnemyDef;
   alive = false;
@@ -26,6 +27,8 @@ export class Enemy {
   freezeT = 0;
   hooked = false;
   devouring = false;
+  /** weakened enough to be devoured (glows green) */
+  edible = false;
   sqx = 1; sqy = 1;
   facing = 1;
   bobT = Math.random() * 10;
@@ -44,6 +47,7 @@ export class Enemy {
   constructor(scene: Phaser.Scene) {
     this.shadow = scene.add.ellipse(0, 0, 60, 18, 0x000000, 0.35).setVisible(false);
     this.sprite = scene.add.image(0, 0, 'cast', 'e_ghoul').setVisible(false);
+    this.glow = scene.add.image(0, 0, 'glow').setTint(0x7dff6a).setBlendMode(Phaser.BlendModes.ADD).setVisible(false);
   }
 
   spawn(def: EnemyDef, x: number, y: number, hpMult = 1, dmgMult = 1): void {
@@ -55,7 +59,7 @@ export class Enemy {
     this.dmgMult = dmgMult;
     this.attackT = Math.random() * Math.max(400, def.cooldownMs);
     this.windT = 0; this.flashT = 0; this.stunT = 0; this.freezeT = 0;
-    this.hooked = false; this.devouring = false;
+    this.hooked = false; this.devouring = false; this.edible = false;
     this.hopZ = 0; this.hopVz = 0; this.hopT = Math.random() * 600;
     this.shield = def.shieldHits ?? 0;
     this.fuseT = 0; this.dashT = 0; this.dashHit = false;
@@ -82,6 +86,7 @@ export class Enemy {
     this.alive = false;
     this.sprite.setVisible(false);
     this.shadow.setVisible(false);
+    this.glow.setVisible(false);
     this.tele?.cancel();
     this.tele = null;
   }
@@ -120,9 +125,15 @@ export class Enemy {
     this.shadow.setPosition(this.x, this.y + 2).setDepth(DEPTH.world + this.y - 400);
     this.shadow.setScale(1 - Math.min(0.55, z / 140));
     this.sprite.setAlpha(this.phasing > 0 ? 0.18 : 1);
+    this.glow.setVisible(this.edible && !this.devouring);
+    if (this.edible) {
+      const k = 0.5 + Math.sin(this.bobT * 9) * 0.5;
+      this.glow.setPosition(this.x, this.y - 6).setScale(this.def.radius / 22, this.def.radius / 44).setAlpha(0.45 + k * 0.35).setDepth(DEPTH.world + this.y - 300);
+    }
     if (this.flashT > 0) this.sprite.setTintFill(0xffffff);
     else if (this.fuseT > 0 && Math.sin(this.fuseT * 0.04) > 0) this.sprite.setTintFill(0xff5030);
     else if (this.windT > 0 && !this.isBoss) this.sprite.setTint(0xff9080);
+    else if (this.edible) { const k = 0.5 + Math.sin(this.bobT * 9) * 0.5; this.sprite.setTint(Phaser.Display.Color.GetColor(150 + 60 * k, 255, 120 + 60 * k)); }
     else this.sprite.clearTint();
   }
 }

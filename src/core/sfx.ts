@@ -128,3 +128,10 @@ export const Sfx = {
     }
   },
 };
+
+/** Shared audio graph for the music engine. */
+export function audioGraph(): { ctx: AudioContext; out: AudioNode; noise: AudioBuffer } | null {
+  const a = ac();
+  if (!a || !master || !noiseBuf) return null;
+  return { ctx: a, out: master, noise: noiseBuf };
+}

@@ -55,7 +55,7 @@ export const UPGRADES: UpgradeDef[] = [
   { id: 'might', icon: 'w_cleaver', max: 25, baseCost: 60, growth: 1.22, per: 6, tr: ['Pençe Gücü', 'Hasar +{v}%'], en: ['Claw Might', 'Damage +{v}%'], apply: (s, l) => { s.dmgMul += 0.06 * l; } },
   { id: 'hide', icon: '#heart', max: 25, baseCost: 60, growth: 1.22, per: 8, tr: ['Kalın Deri', 'Maks. can +{v}%'], en: ['Thick Skin', 'Max HP +{v}%'], apply: (s, l) => { s.hpMul += 0.08 * l; } },
   { id: 'fang', icon: '#hitstar', iconTint: 0xffd23a, max: 10, baseCost: 150, growth: 1.35, per: 2, tr: ['Sivri Diş', 'Kritik şansı +{v}%'], en: ['Sharp Fang', 'Crit chance +{v}%'], apply: (s, l) => { s.critChance += 0.02 * l; } },
-  { id: 'chain', icon: 'i_hook', max: 10, baseCost: 120, growth: 1.3, per: 4, tr: ['Paslanmaz Zincir', 'Kanca bekleme -{v}%'], en: ['Rustless Chain', 'Hook cooldown -{v}%'], apply: (s, l) => { s.hookCdMul *= 1 - 0.04 * l; } },
+  { id: 'chain', icon: 'g_jaw', iconTint: 0x9dff8a, max: 10, baseCost: 120, growth: 1.3, per: 4, tr: ['Demir Mide', 'Yutma bekleme -{v}%'], en: ['Iron Gut', 'Devour cooldown -{v}%'], apply: (s, l) => { s.hookCdMul *= 1 - 0.04 * l; } },
   { id: 'hunger', icon: 'g_jaw', max: 10, baseCost: 140, growth: 1.3, per: 2, tr: ['Açlık', 'Yutma eşiği +{v}%'], en: ['Hunger', 'Devour threshold +{v}%'], apply: (s, l) => { s.devourBonus += 0.02 * l; } },
   { id: 'swift', icon: 'g_leg', max: 10, baseCost: 100, growth: 1.3, per: 3, tr: ['Bataklık Adımı', 'Hareket hızı +{v}%'], en: ['Bog Stride', 'Move speed +{v}%'], apply: (s, l) => { s.speedMul += 0.03 * l; } },
   { id: 'regen', icon: 'i_meat', max: 10, baseCost: 120, growth: 1.3, per: 0.5, tr: ['Leş Yiyen', 'Saniyede +{v} can'], en: ['Scavenger', 'Regenerate +{v} HP/s'], apply: (s, l) => { s.regen += 0.5 * l; } },
@@ -93,7 +93,7 @@ export const QUESTS: QuestTemplate[] = [
   { id: 'boss', stat: 'bosses', targets: [1, 2, 3], tr: '{n} bekçi yen', en: 'Defeat {n} wardens', reward: (n) => ({ gems: 5 * n }) },
   { id: 'runs', stat: 'runs', targets: [2, 3, 5], tr: '{n} kez avlan', en: 'Play {n} hunts', reward: (n) => ({ gold: n * 80 }) },
   { id: 'gold', stat: 'gold', targets: [300, 600, 1200], tr: 'Avlarda {n} altın topla', en: 'Collect {n} gold in hunts', reward: (n) => ({ gold: Math.round(n / 2) }) },
-  { id: 'hook', stat: 'hooks', targets: [20, 40, 70], tr: 'Kancayı {n} kez fırlat', en: 'Throw the hook {n} times', reward: (n) => ({ gold: n * 6 }) },
+  { id: 'level', stat: 'maxLevel', targets: [8, 12, 16], tr: 'Bir avda seviye {n} ol', en: 'Reach level {n} in one hunt', reward: (n) => ({ gold: n * 25 }) },
   { id: 'region', stat: 'regions', targets: [1, 2, 4], tr: '{n} kapıdan geç', en: 'Pass through {n} gates', reward: (n) => ({ gems: 4 * n }) },
 ];
 

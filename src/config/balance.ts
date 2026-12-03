@@ -1,5 +1,5 @@
 /**
- * BALANCE — all gameplay numbers in a single file: player, hook, enemies, bosses, regions, worlds.
+ * BALANCE — all gameplay numbers in a single file: player, devour, enemies, bosses, regions, worlds.
  */
 export type Behavior = 'walker' | 'hopper' | 'ranged' | 'caster' | 'exploder' | 'dasher' | 'swarm' | 'phaser' | 'boss';
 
@@ -71,10 +71,10 @@ export interface BossDef extends EnemyDef {
 const BOSS_BASE = { attackRange: 0, windupMs: 0, cooldownMs: 0, meatChance: 1, behavior: 'boss' as Behavior };
 
 export const BOSSES = {
-  toadMother: { ...BOSS_BASE, id: 'toadMother', frame: 'b_toad', nameTr: 'BATAKLIK ANASI', nameEn: 'BOG MOTHER', hp: 4200, speed: 70, radius: 90, damage: 26, xp: 60, gold: [30, 40], scale: 0.95, heavy: 1, goo: 0x7dff6a, patterns: ['jump', 'rain', 'ring', 'summon'], summon: 'slime', color: 0x9dff4a } as BossDef,
-  boneGiant: { ...BOSS_BASE, id: 'boneGiant', frame: 'b_bone', nameTr: 'KEMİK DEVİ', nameEn: 'BONE COLOSSUS', hp: 6200, speed: 80, radius: 80, damage: 32, xp: 90, gold: [40, 55], scale: 1, heavy: 1, goo: 0xd8d0b0, patterns: ['slam', 'charge', 'rain', 'summon'], summon: 'skeleton', color: 0x9ae0ff } as BossDef,
-  magmaGiant: { ...BOSS_BASE, id: 'magmaGiant', frame: 'b_magma', nameTr: 'KOR DEVİ', nameEn: 'EMBER TITAN', hp: 8600, speed: 75, radius: 92, damage: 38, xp: 130, gold: [55, 75], scale: 1, heavy: 1, goo: 0xff7a2a, patterns: ['ring', 'rain', 'charge', 'slam'], summon: 'imp', color: 0xff7a2a } as BossDef,
-  priest: { ...BOSS_BASE, id: 'priest', frame: 'b_priest', nameTr: 'KARA RAHİP', nameEn: 'BLACK PRIEST', hp: 11000, speed: 90, radius: 70, damage: 42, xp: 180, gold: [80, 100], scale: 1, heavy: 1, goo: 0xb070ff, patterns: ['spiral', 'blink', 'rain', 'summon', 'ring'], summon: 'cultist', color: 0xc070ff, hover: 24 } as BossDef,
+  toadMother: { ...BOSS_BASE, id: 'toadMother', frame: 'b_toad', nameTr: 'BATAKLIK ANASI', nameEn: 'BOG MOTHER', hp: 3000, speed: 70, radius: 90, damage: 20, xp: 60, gold: [30, 40], scale: 0.95, heavy: 1, goo: 0x7dff6a, patterns: ['jump', 'rain', 'ring', 'summon'], summon: 'slime', color: 0x9dff4a } as BossDef,
+  boneGiant: { ...BOSS_BASE, id: 'boneGiant', frame: 'b_bone', nameTr: 'KEMİK DEVİ', nameEn: 'BONE COLOSSUS', hp: 4800, speed: 80, radius: 80, damage: 26, xp: 90, gold: [40, 55], scale: 1, heavy: 1, goo: 0xd8d0b0, patterns: ['slam', 'charge', 'rain', 'summon'], summon: 'skeleton', color: 0x9ae0ff } as BossDef,
+  magmaGiant: { ...BOSS_BASE, id: 'magmaGiant', frame: 'b_magma', nameTr: 'KOR DEVİ', nameEn: 'EMBER TITAN', hp: 7000, speed: 75, radius: 92, damage: 32, xp: 130, gold: [55, 75], scale: 1, heavy: 1, goo: 0xff7a2a, patterns: ['ring', 'rain', 'charge', 'slam'], summon: 'imp', color: 0xff7a2a } as BossDef,
+  priest: { ...BOSS_BASE, id: 'priest', frame: 'b_priest', nameTr: 'KARA RAHİP', nameEn: 'BLACK PRIEST', hp: 9500, speed: 90, radius: 70, damage: 36, xp: 180, gold: [80, 100], scale: 1, heavy: 1, goo: 0xb070ff, patterns: ['spiral', 'blink', 'rain', 'summon', 'ring'], summon: 'cultist', color: 0xc070ff, hover: 24 } as BossDef,
 } satisfies Record<string, BossDef>;
 
 export type BossId = keyof typeof BOSSES;
@@ -92,6 +92,9 @@ export interface RegionDef {
   ambientTint: number[];
   fogTint: number;
   lightTint: number;
+  /** colour grade multiplied over the world, and how dark the edges get (0..1) */
+  grade: number;
+  dark: number;
   enemies: [EnemyId, number][];
   boss: BossId;
   quota: number;
@@ -101,26 +104,26 @@ export const REGIONS: RegionDef[] = [
   {
     id: 'swamp', nameTr: 'SİSLİ BATAKLIK', nameEn: 'MISTY SWAMP', ground: 'swamp', bg: 0x0b140f,
     decor: [['d_reeds', 6, 1], ['d_rock', 2, 1], ['d_shroom', 2, 0.9, 0x5affa0], ['d_skull', 1.5, 0.9], ['d_stump', 1, 1], ['d_lily', 2, 1]],
-    border: ['d_stump', 'd_reeds'], ambient: 'fireflies', ambientTint: [0xb6ff6a, 0x7dff6a, 0xe4ff9a], fogTint: 0xc8ffdc, lightTint: 0xb8ffc8,
-    enemies: [['slime', 5], ['ghoul', 3], ['toad', 2]], boss: 'toadMother', quota: 45,
+    border: ['d_stump', 'd_reeds'], ambient: 'fireflies', ambientTint: [0xb6ff6a, 0x7dff6a, 0xe4ff9a], fogTint: 0xc8ffdc, lightTint: 0xb8ffc8, grade: 0xd2ecd8, dark: 0.92,
+    enemies: [['slime', 5], ['ghoul', 3], ['toad', 2]], boss: 'toadMother', quota: 80,
   },
   {
     id: 'bone', nameTr: 'KEMİK ORMANI', nameEn: 'BONE FOREST', ground: 'dirt', bg: 0x0e0f14,
     decor: [['d_bonetree', 2, 1], ['d_ribs', 2, 0.9], ['d_grave', 3, 0.9], ['d_skull', 3, 1], ['d_rock', 2, 1]],
-    border: ['d_bonetree', 'd_grave'], ambient: 'ash', ambientTint: [0xcfd4dc, 0x9aa0aa], fogTint: 0xb0c8ff, lightTint: 0xc8d8ff,
-    enemies: [['skeleton', 4], ['hound', 3], ['bomb', 2]], boss: 'boneGiant', quota: 55,
+    border: ['d_bonetree', 'd_grave'], ambient: 'ash', ambientTint: [0xcfd4dc, 0x9aa0aa], fogTint: 0xb0c8ff, lightTint: 0xc8d8ff, grade: 0xd4dae8, dark: 0.9,
+    enemies: [['skeleton', 4], ['hound', 3], ['bomb', 2]], boss: 'boneGiant', quota: 100,
   },
   {
     id: 'cave', nameTr: 'KIZIL MAĞARA', nameEn: 'CRIMSON CAVE', ground: 'rock', bg: 0x140806,
     decor: [['d_stalag', 4, 1], ['d_crystal', 2, 0.9, 0xff3a4a], ['d_lava', 1.5, 1, 0xff7a2a], ['d_rock', 2, 1], ['d_skull', 1, 0.9]],
-    border: ['d_stalag'], ambient: 'embers', ambientTint: [0xffb040, 0xff6a1a, 0xffe080], fogTint: 0xff9a6a, lightTint: 0xffc8a0,
-    enemies: [['bat', 5], ['imp', 3], ['golem', 1.5]], boss: 'magmaGiant', quota: 60,
+    border: ['d_stalag'], ambient: 'embers', ambientTint: [0xffb040, 0xff6a1a, 0xffe080], fogTint: 0xff9a6a, lightTint: 0xffc8a0, grade: 0xf6d2c0, dark: 1,
+    enemies: [['bat', 5], ['imp', 3], ['golem', 1.5]], boss: 'magmaGiant', quota: 110,
   },
   {
     id: 'temple', nameTr: 'KARA TAPINAK', nameEn: 'BLACK TEMPLE', ground: 'tiles', bg: 0x08060c,
     decor: [['d_pillar', 3, 1], ['d_candles', 3, 0.9, 0xc070ff], ['d_statue', 1.5, 1], ['d_rune', 1.5, 1, 0x9a4dff], ['d_skull', 1, 0.9]],
-    border: ['d_pillar', 'd_statue'], ambient: 'motes', ambientTint: [0xb05cff, 0xe8c8ff], fogTint: 0xc8a0ff, lightTint: 0xd8c0ff,
-    enemies: [['cultist', 3], ['knight', 2], ['wraith', 3]], boss: 'priest', quota: 65,
+    border: ['d_pillar', 'd_statue'], ambient: 'motes', ambientTint: [0xb05cff, 0xe8c8ff], fogTint: 0xc8a0ff, lightTint: 0xd8c0ff, grade: 0xd8cdf2, dark: 1,
+    enemies: [['cultist', 3], ['knight', 2], ['wraith', 3]], boss: 'priest', quota: 120,
   },
 ];
 
@@ -135,28 +138,46 @@ export const BALANCE = {
     attackIntervalMs: 560,
     critChance: 0.12,
     critMult: 2,
-    iFramesMs: 350,
-    hookDamage: 10,
+    iFramesMs: 450,
   },
-  hook: {
-    cooldownMs: 3000,
-    range: 560,
-    speed: 1700,
-    pullSpeed: 1250,
-    devourThreshold: 0.35,
-    devourHealPct: 0.12,
-    devourXpMult: 2,
+  /** automatic devour: weakened monsters within reach are grabbed and eaten */
+  devour: {
+    threshold: 0.35,
+    range: 120,
+    cooldownMs: 1800,
+    healPct: 0.1,
+    xpMult: 2,
   },
-  xp: { base: 8, growth: 1.35 },
+  xp: { base: 6, growth: 1.3 },
   pickups: { magnetRadius: 150, magnetSpeed: 1100, meatHealPct: 0.08 },
   world: {
     maxEnemies: 60, arenaW: 2200, arenaH: 3000,
-    spawnEveryMs: 1100, baseMaxAlive: 22, maxAlivePerRegion: 4,
-    /** enemy HP/damage multiplier per world (World 2 = x1.8 …) */
-    worldHpMult: 1.8, worldDmgMult: 1.35, worldGoldMult: 1.6,
-    /** in-region ramp: HP +x per second spent in the region */
-    rampHpPerSec: 1 / 120, rampDmgPerSec: 1 / 200,
+    /** enemy HP/damage/gold multiplier per world (World 2 = x1.6 …) */
+    worldHpMult: 1.6, worldDmgMult: 1.3, worldGoldMult: 1.6,
     regionHeal: 0.35,
+    /** bosses hit a bit softer than their raw numbers in the first regions */
+    bossDmg: [0.7, 0.8, 0.9, 1] as number[],
+  },
+  /**
+   * GRADUAL DIFFICULTY. Every region starts gentle and tightens over `rampSec`:
+   * fewer monsters, slower spawns and softer hits at first; tougher types join later.
+   */
+  ramp: {
+    rampSec: 240,
+    spawnEveryMs: [1800, 950] as [number, number],
+    maxAlive: [7, 20] as [number, number],
+    maxAlivePerRegion: 3,
+    groupBonusEverySec: 75,
+    /** enemy damage multiplier at region start -> after rampSec (keeps growing slowly after) */
+    dmg: [0.55, 1] as [number, number],
+    hp: [0.75, 1.1] as [number, number],
+    perRegionHp: 0.3,
+    perRegionDmg: 0.18,
+    /** seconds before the 2nd / 3rd enemy type of a region starts spawning */
+    typeUnlockSec: [0, 25, 70],
+    /** after the ramp: +x per extra second */
+    lateHpPerSec: 1 / 400,
+    lateDmgPerSec: 1 / 700,
   },
   offline: { maxHours: 8, goldPerMinute: 2 },
   ads: { interstitialMinRuns: 3, interstitialCooldownSec: 180 },

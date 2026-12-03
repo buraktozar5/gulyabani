@@ -6,14 +6,14 @@ export type Rarity = 'common' | 'rare' | 'epic';
 export interface Stats {
   dmgMul: number; atkSpdMul: number; rangeMul: number; arcBonus: number;
   critChance: number; critMult: number; lifesteal: number; regen: number;
-  hpMul: number; hookCdMul: number; hooks: number; chainDmg: boolean; devourBlast: boolean;
+  hpMul: number; hookCdMul: number; devourRangeMul: number; devourHealMul: number; devourBlast: boolean;
   thorns: number; speedMul: number; magnetMul: number; goldMul: number; revives: number; devourBonus: number;
 }
 
 export function baseStats(): Stats {
   return {
     dmgMul: 1, atkSpdMul: 1, rangeMul: 1, arcBonus: 0, critChance: 0.12, critMult: 2, lifesteal: 0, regen: 0,
-    hpMul: 1, hookCdMul: 1, hooks: 1, chainDmg: false, devourBlast: false, thorns: 0, speedMul: 1, magnetMul: 1,
+    hpMul: 1, hookCdMul: 1, devourRangeMul: 1, devourHealMul: 1, devourBlast: false, thorns: 0, speedMul: 1, magnetMul: 1,
     goldMul: 1, revives: 0, devourBonus: 0,
   };
 }
@@ -43,9 +43,9 @@ export const CARDS: CardDef[] = [
   { id: 'lifesteal', rarity: 'rare', icon: '#heart', iconTint: 0xc070ff, tr: ['Kan Emici', 'Hasarın 4%\'ü kadar can çal'], en: ['Leech', 'Heal 4% of damage dealt'], max: 4, apply: (s) => { s.lifesteal += 0.04; } },
   { id: 'regen', rarity: 'common', icon: 'i_meat', tr: ['Bataklık Kanı', 'Saniyede +1.5 can yenile'], en: ['Swamp Blood', 'Regenerate 1.5 HP/s'], apply: (s) => { s.regen += 1.5; } },
   { id: 'maxhp', rarity: 'common', icon: '#heart', tr: ['Kalın Post', 'Maksimum can +20%'], en: ['Thick Hide', 'Max HP +20%'], apply: (s) => { s.hpMul += 0.2; } },
-  { id: 'hookcd', rarity: 'common', icon: 'i_hook', tr: ['Hızlı Zincir', 'Kanca bekleme süresi -15%'], en: ['Quick Chain', 'Hook cooldown -15%'], max: 4, apply: (s) => { s.hookCdMul *= 0.85; } },
-  { id: 'doublehook', rarity: 'epic', icon: 'i_hook', iconTint: 0x9dff8a, tr: ['Çift Kanca', 'Aynı anda 2 kanca fırlat'], en: ['Twin Hooks', 'Throw 2 hooks at once'], max: 1, apply: (s) => { s.hooks = 2; } },
-  { id: 'chaindmg', rarity: 'rare', icon: 'i_link', tr: ['Dikenli Zincir', 'Zincir yolundaki herkese hasar verir, kanca hasarı x2'], en: ['Barbed Chain', 'Chain damages everything in its path, hook damage x2'], max: 1, apply: (s) => { s.chainDmg = true; } },
+  { id: 'devourcd', rarity: 'common', icon: 'g_jaw', tr: ['Hızlı Sindirim', 'Yutma bekleme süresi -15%'], en: ['Fast Digestion', 'Devour cooldown -15%'], max: 4, apply: (s) => { s.hookCdMul *= 0.85; } },
+  { id: 'bigmouth', rarity: 'rare', icon: 'g_head', iconTint: 0x9dff8a, tr: ['Kocaman Ağız', 'Yutma menzili +40%'], en: ['Huge Maw', 'Devour reach +40%'], max: 2, apply: (s) => { s.devourRangeMul += 0.4; } },
+  { id: 'feast', rarity: 'rare', icon: 'i_meat', iconTint: 0xff9a8a, tr: ['Kanlı Ziyafet', 'Yutunca 2 kat can'], en: ['Bloody Feast', 'Devouring heals 2x'], max: 1, apply: (s) => { s.devourHealMul *= 2; } },
   { id: 'devourblast', rarity: 'epic', icon: 'g_jaw', iconTint: 0x9dff8a, tr: ['Zehirli Geğirme', 'Yutunca etrafa zehir patlaması'], en: ['Toxic Burp', 'Devouring releases a toxic blast'], max: 1, apply: (s) => { s.devourBlast = true; } },
   { id: 'hunger', rarity: 'rare', icon: 'g_jaw', tr: ['Doymak Bilmez', 'Yutma eşiği %35 → %50'], en: ['Insatiable', 'Devour threshold 35% → 50%'], max: 1, apply: (s) => { s.devourBonus += 0.15; } },
   { id: 'thorns', rarity: 'rare', icon: 'g_mane', tr: ['Dikenli Post', 'Sana vuran hasarının 2 katını yer'], en: ['Spiked Hide', 'Attackers take 2x your damage'], max: 3, apply: (s) => { s.thorns += 1; } },

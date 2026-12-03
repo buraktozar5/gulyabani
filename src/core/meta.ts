@@ -103,7 +103,7 @@ export const Meta = {
   ensureDay(): void {
     const today = dayNumber();
     const q = Save.data.quests;
-    if (q.day === today) return;
+    if (q.day === today && q.list.every((it) => QUESTS.some((x) => x.id === it.id))) return;
     const r = mulberry32(today * 7919 + 13);
     const pool = [...QUESTS];
     const list: { id: string; target: number; claimed: boolean }[] = [];
