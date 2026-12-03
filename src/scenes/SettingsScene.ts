@@ -9,11 +9,15 @@ import { Sfx } from '../core/sfx';
 /** Overlay settings panel — usable from Menu, Camp and (paused) Game. */
 export class SettingsScene extends Phaser.Scene {
   private from = 'Menu';
+  private resumeList: string[] = [];
   private panel!: Phaser.GameObjects.Container;
 
   constructor() { super('Settings'); }
 
-  init(data: { from?: string }): void { this.from = data.from ?? 'Menu'; }
+  init(data: { from?: string; resume?: string[] }): void {
+    this.from = data.from ?? 'Menu';
+    this.resumeList = data.resume ?? [this.from];
+  }
 
   create(): void {
     const { width: w, height: h } = this.scale;
@@ -38,7 +42,7 @@ export class SettingsScene extends Phaser.Scene {
       const order: Settings['lang'][] = ['auto', 'tr', 'en'];
       s.lang = order[(order.indexOf(s.lang) + 1) % order.length];
       Save.save();
-      this.scene.restart({ from: this.from });
+      this.scene.restart({ from: this.from, resume: this.resumeList });
     } });
     setButtonLabel(lb, langLabel());
     p.add(lb);
@@ -113,7 +117,7 @@ export class SettingsScene extends Phaser.Scene {
   private close(): void {
     this.tweens.add({
       targets: this.panel, y: this.scale.height + 500, duration: JUICE.ui.panelSlideMs, ease: 'Back.in(1.2)',
-      onComplete: () => { this.scene.stop(); this.scene.resume(this.from); },
+      onComplete: () => { this.scene.stop(); for (const k of this.resumeList) this.scene.resume(k); },
     });
   }
 }

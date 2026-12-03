@@ -1,8 +1,14 @@
 import Phaser from 'phaser';
 import { COLORS, FONT_UI } from '../config/game';
-import { buttonTexture, canvasTexture, panelTexture, radialGlow } from '../core/textures';
+import { buttonTexture, canvasTexture, panelTexture, radialGlow, roundRectPath } from '../core/textures';
 import { paintSwampBackdrop } from '../core/menuArt';
 import { t } from '../core/i18n';
+import { buildSvgAtlas } from '../art/atlas';
+import { gulyabaniParts } from '../art/gulyabani';
+import { weaponParts } from '../art/weapons';
+import { enemyParts } from '../art/enemies';
+import { itemParts } from '../art/items';
+import { envParts, paintDarkness, paintGroundTile, paintHitStar, paintOrb, paintSwoosh } from '../art/env';
 
 /** Generates every procedural texture (later: SVG -> atlas) behind a progress bar. */
 export class PreloadScene extends Phaser.Scene {
@@ -32,6 +38,9 @@ export class PreloadScene extends Phaser.Scene {
         ctx.fillRect(0, 0, s, s);
       }),
       () => canvasTexture(this, 'menu-bg', w, h, (ctx) => paintSwampBackdrop(ctx, w, h)),
+      () => paintGroundTile(this, 'ground_swamp'),
+      () => { paintSwoosh(this, 'swoosh'); paintHitStar(this, 'hitstar'); paintDarkness(this, 'darkness'); paintOrb(this, 'orb'); },
+      () => hudTextures(this),
       () => canvasTexture(this, 'gear', 64, 64, (ctx) => {
         ctx.translate(32, 32);
         ctx.fillStyle = '#e8dcc0';
@@ -47,8 +56,84 @@ export class PreloadScene extends Phaser.Scene {
       jobs[i++]();
       fill.width = (barW * i) / jobs.length;
       if (i < jobs.length) this.time.delayedCall(0, step);
-      else this.time.delayedCall(120, () => this.scene.start('Menu'));
+      else {
+        buildSvgAtlas(this, 'cast', [...gulyabaniParts(), ...weaponParts(), ...enemyParts(), ...itemParts(), ...envParts()]).then(() => {
+          fill.width = barW;
+          const dbg = new URLSearchParams(location.search).get('debug');
+          this.scene.start(dbg === 'rig' ? 'RigDebug' : dbg === 'game' ? 'Game' : 'Menu');
+        });
+      }
     };
     step();
   }
+}
+
+/** HUD art: hook button, joystick, bars, icons. */
+function hudTextures(scene: Phaser.Scene): void {
+  canvasTexture(scene, 'btn-hook', 210, 210, (ctx) => {
+    const c = 105;
+    ctx.fillStyle = 'rgba(0,0,0,0.5)';
+    ctx.beginPath(); ctx.arc(c, c + 6, 98, 0, Math.PI * 2); ctx.fill();
+    ctx.fillStyle = '#0b0f0c';
+    ctx.beginPath(); ctx.arc(c, c, 98, 0, Math.PI * 2); ctx.fill();
+    const g = ctx.createLinearGradient(0, 10, 0, 200);
+    g.addColorStop(0, '#5a6a58'); g.addColorStop(1, '#1a241c');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(c, c, 90, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 6; ctx.strokeStyle = '#8f8467';
+    ctx.beginPath(); ctx.arc(c, c, 86, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 3; ctx.strokeStyle = 'rgba(157,255,138,0.6)';
+    ctx.beginPath(); ctx.arc(c, c, 78, 0, Math.PI * 2); ctx.stroke();
+    const gl = ctx.createLinearGradient(0, 15, 0, 100);
+    gl.addColorStop(0, 'rgba(255,255,255,0.3)'); gl.addColorStop(1, 'rgba(255,255,255,0)');
+    ctx.fillStyle = gl;
+    ctx.beginPath(); ctx.ellipse(c, 60, 66, 40, 0, 0, Math.PI * 2); ctx.fill();
+  });
+  canvasTexture(scene, 'joy-base', 220, 220, (ctx) => {
+    ctx.fillStyle = 'rgba(10,20,14,0.45)';
+    ctx.beginPath(); ctx.arc(110, 110, 104, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 6; ctx.strokeStyle = 'rgba(232,220,192,0.55)';
+    ctx.beginPath(); ctx.arc(110, 110, 100, 0, Math.PI * 2); ctx.stroke();
+    ctx.lineWidth = 2; ctx.strokeStyle = 'rgba(157,255,138,0.35)';
+    ctx.beginPath(); ctx.arc(110, 110, 70, 0, Math.PI * 2); ctx.stroke();
+  });
+  canvasTexture(scene, 'joy-knob', 110, 110, (ctx) => {
+    ctx.fillStyle = '#0b0f0c';
+    ctx.beginPath(); ctx.arc(55, 55, 50, 0, Math.PI * 2); ctx.fill();
+    const g = ctx.createRadialGradient(45, 40, 4, 55, 55, 46);
+    g.addColorStop(0, '#f4ecd4'); g.addColorStop(1, '#8f8467');
+    ctx.fillStyle = g;
+    ctx.beginPath(); ctx.arc(55, 55, 44, 0, Math.PI * 2); ctx.fill();
+  });
+  canvasTexture(scene, 'bar-frame', 318, 40, (ctx) => {
+    roundRectPath(ctx, 0, 0, 318, 40, 14); ctx.fillStyle = '#0b0f0c'; ctx.fill();
+    roundRectPath(ctx, 4, 4, 310, 32, 11); ctx.fillStyle = '#2a1512'; ctx.fill();
+    ctx.lineWidth = 2; ctx.strokeStyle = '#8f8467'; ctx.stroke();
+  });
+  canvasTexture(scene, 'bar-fill', 300, 26, (ctx) => {
+    roundRectPath(ctx, 0, 0, 300, 26, 10);
+    const g = ctx.createLinearGradient(0, 0, 0, 26);
+    g.addColorStop(0, '#ffffff'); g.addColorStop(0.5, '#e0e0e0'); g.addColorStop(1, '#9a9a9a');
+    ctx.fillStyle = g; ctx.fill();
+  });
+  canvasTexture(scene, 'bar-gloss', 300, 8, (ctx) => {
+    roundRectPath(ctx, 6, 0, 288, 8, 4); ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.fill();
+  });
+  canvasTexture(scene, 'heart', 64, 60, (ctx) => {
+    const path = () => { ctx.beginPath(); ctx.moveTo(32, 54); ctx.bezierCurveTo(4, 36, 2, 14, 16, 8); ctx.bezierCurveTo(26, 4, 32, 12, 32, 16); ctx.bezierCurveTo(32, 12, 38, 4, 48, 8); ctx.bezierCurveTo(62, 14, 60, 36, 32, 54); ctx.closePath(); };
+    path(); ctx.lineWidth = 8; ctx.strokeStyle = '#140d09'; ctx.stroke();
+    const g = ctx.createLinearGradient(0, 6, 0, 54); g.addColorStop(0, '#ff6a5a'); g.addColorStop(1, '#a8160e');
+    path(); ctx.fillStyle = g; ctx.fill();
+    ctx.fillStyle = 'rgba(255,255,255,0.6)'; ctx.beginPath(); ctx.ellipse(20, 18, 6, 4, -0.6, 0, Math.PI * 2); ctx.fill();
+  });
+  canvasTexture(scene, 'badge', 76, 76, (ctx) => {
+    ctx.fillStyle = '#0b0f0c'; ctx.beginPath(); ctx.arc(38, 38, 36, 0, Math.PI * 2); ctx.fill();
+    const g = ctx.createLinearGradient(0, 4, 0, 72); g.addColorStop(0, '#7dff6a'); g.addColorStop(1, '#1f6a1a');
+    ctx.fillStyle = g; ctx.beginPath(); ctx.arc(38, 38, 30, 0, Math.PI * 2); ctx.fill();
+    ctx.lineWidth = 3; ctx.strokeStyle = '#d8ffb0'; ctx.stroke();
+  });
+  canvasTexture(scene, 'pause-icon', 40, 44, (ctx) => {
+    ctx.fillStyle = '#e8dcc0'; ctx.strokeStyle = '#0b0f0c'; ctx.lineWidth = 4;
+    for (const x of [6, 24]) { roundRectPath(ctx, x, 4, 11, 36, 3); ctx.stroke(); ctx.fill(); }
+  });
 }

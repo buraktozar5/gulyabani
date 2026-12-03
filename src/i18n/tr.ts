@@ -21,6 +21,15 @@ export const tr = {
   retry: 'TEKRAR',
   menu: 'MENÜ',
   levelUp: 'SEVİYE ATLADIN!',
+  devoured: 'YUTTU!',
+  hook: 'KANCA',
+  kills: 'Avlanan',
+  level: 'Seviye',
+  time: 'Süre',
+  gold: 'Altın',
+  paused: 'DURAKLADI',
+  resume: 'DEVAM',
+  weaponTest: 'Silah (test)',
   chooseCard: 'Bir güç seç',
 };
 export type Strings = typeof tr;
